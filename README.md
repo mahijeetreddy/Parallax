@@ -60,7 +60,7 @@ After landing, click **Enable head tracking**, allow camera access, and look str
 
 The preview is mirrored; inference uses the original camera image. Tracking only rotates the camera; it does not move your position. Mouse look is available when tracking is off. Leaving ground view, hiding the browser tab, stopping tracking or leaving the page releases the camera. Face loss freezes the view; a missing face or interrupted video restarts incomplete calibration.
 
-MediaPipe runs locally, with no recording, microphone access, frame uploads, or backend vision processing. The model is bundled under `web/public/models`; matching WASM files are copied from the installed MediaPipe package. Camera access needs localhost or HTTPS. Inference runs synchronously at up to 20 FPS on the CPU; performance and head-turn direction still need validation on your webcam/device. See the [Phase 2 checklist](docs/phase-2-checklist.md).
+MediaPipe runs locally in a background worker, with no recording, microphone access, frame uploads, or backend vision processing. The model is bundled under `web/public/models`; matching ES module WASM files are copied from the installed MediaPipe package. Camera access needs localhost or HTTPS, plus browser support for Workers, OffscreenCanvas and ImageBitmap. Frames are processed one at a time, at up to 20 FPS. Model initialization has a 45-second deadline on the UI thread, and inference has a 5-second deadline; a stuck worker is terminated so Stop and the world stay responsive. Performance and head-turn direction still need validation on your webcam/device. See the [Phase 2 checklist](docs/phase-2-checklist.md).
 
 ## Checks
 
@@ -71,6 +71,7 @@ node scripts/check-assets.mjs
 node scripts/check-assets.mjs http://localhost:5173
 node --test --test-isolation=none scripts/timeout.test.mjs
 node --test --test-isolation=none scripts/pose.test.mjs scripts/tracker.test.mjs
+node --test --test-isolation=none scripts/vision-client.test.mjs
 cd ../server
 go test ./...
 go vet ./...

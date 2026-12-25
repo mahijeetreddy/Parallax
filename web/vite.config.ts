@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import { viteStaticCopy } from 'vite-plugin-static-copy'
 
 export default defineConfig({
+  worker: { format: 'es' },
   define: { CESIUM_BASE_URL: JSON.stringify('/cesium') },
   plugins: [viteStaticCopy({
     targets: [...['Workers', 'ThirdParty', 'Assets', 'Widgets'].map((directory) => ({

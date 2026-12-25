@@ -45,3 +45,11 @@ No paid services are enabled. Do not assume hosting free tiers remain available;
 - Tracker lifecycle tests cover permission denial and stopping a late-granted camera stream.
 - Served MediaPipe WASM/loader and face-model bytes match local originals; Cesium asset checks still pass.
 - A real webcam test remains necessary for direction, responsiveness, lighting, CPU performance and camera-permission UI. Phase 3 is not started.
+
+## Phase 2 loading recovery
+
+- User reported non-stop head-tracking loading; exact failing startup stage could not be observed because browser access is unavailable.
+- Moved model initialization and inference off the rendering/UI thread into a module worker. Main-thread deadlines can now terminate stalled WASM work; startup stages and errors are visible.
+- Correctly selected the MediaPipe ES module WASM loader for the module worker, and checked its served bytes plus the face model.
+- Relaxed calibration's frame-gap threshold and minimum sample count so 3–4 FPS detection can complete calibration. Face loss still resets incomplete calibration.
+- Regression tests cover hung workers, worker errors, cancellation, stage reporting, frame results and slow-device calibration. Real-webcam verification remains pending.

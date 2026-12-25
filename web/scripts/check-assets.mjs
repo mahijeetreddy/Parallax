@@ -24,3 +24,21 @@ for (const asset of assets) {
   assert.deepEqual(actual, expected, `${asset} differs from the original`)
   console.log(`PASS ${asset}`)
 }
+
+// Verify the ES module loaders used by the background vision worker too.
+for (const [asset, source] of [
+  ['vision/wasm/vision_wasm_module_internal.js', 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_module_internal.js'],
+  ['vision/wasm/vision_wasm_module_internal.wasm', 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_module_internal.wasm'],
+  ['models/face_landmarker.task', 'public/models/face_landmarker.task'],
+]) {
+  const expected = await readFile(source)
+  let actual
+  if (origin) {
+    const response = await fetch(`${origin}/${asset}`)
+    assert.equal(response.status, 200, asset)
+    assert.ok(!response.headers.get('content-type')?.includes('text/html'), `${asset} returned HTML`)
+    actual = Buffer.from(await response.arrayBuffer())
+  } else actual = await readFile(`dist/${asset}`)
+  assert.deepEqual(actual, expected, `${asset} differs from the original`)
+  console.log(`PASS ${asset}`)
+}

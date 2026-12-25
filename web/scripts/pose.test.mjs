@@ -39,6 +39,13 @@ test('movement restarts calibration', () => {
   filter.update({ yaw: 0, pitch: 0 }, 100)
   assert.equal(filter.update({ yaw: .2, pitch: 0 }, 150).progress, 0)
 })
+test('calibration completes on a slower device without permanent resets', () => {
+  const filter = new PoseFilter()
+  let result
+  for (let now = 100; now <= 2200; now += 300) result = filter.update({ yaw: 0, pitch: 0 }, now)
+  assert.equal(result.calibratedNow, true)
+  assert.equal(result.progress, 1)
+})
 test('smooths motion, freezes when missing and supports recalibration', () => {
   const filter = new PoseFilter()
   calibrate(filter)

@@ -39,7 +39,7 @@ export class PoseFilter {
       return { progress: 0, offset: null, calibratedNow: false }
     }
     const elapsed = this.lastSeen ? clamp(now - this.lastSeen, 1, 100) : 50
-    const interrupted = this.lastSeen !== 0 && now - this.lastSeen > 250
+    const interrupted = this.lastSeen !== 0 && now - this.lastSeen > 1500
     this.lastSeen = now
     if (!this.zero) {
       if (!this.anchor || interrupted || Math.abs(angleDelta(pose.yaw, this.anchor.yaw)) > .07 || Math.abs(pose.pitch - this.anchor.pitch) > .07) {
@@ -48,8 +48,8 @@ export class PoseFilter {
         this.samples = []
       }
       this.samples.push(pose)
-      const progress = clamp((now - this.began) / 2000, 0, 1)
-      if (progress < 1 || this.samples.length < 15) return { progress, offset: null, calibratedNow: false }
+      const progress = Math.min(clamp((now - this.began) / 2000, 0, 1), this.samples.length / 8)
+      if (progress < 1) return { progress, offset: null, calibratedNow: false }
       this.zero = {
         yaw: Math.atan2(this.samples.reduce((s, p) => s + Math.sin(p.yaw), 0), this.samples.reduce((s, p) => s + Math.cos(p.yaw), 0)),
         pitch: this.samples.reduce((s, p) => s + p.pitch, 0) / this.samples.length,
