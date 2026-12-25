@@ -4,6 +4,7 @@ import { Cartesian2, Cartesian3, Cartographic, Color, ImageryLayer, Math as Cesi
 import { createOverviewImagery, createWorldSource } from './config/tiles'
 import { withTimeout } from './timeout'
 import { HeadTracker } from './tracking/head-tracker'
+import { Walker } from './movement/walker'
 
 const places = [
   { name: 'San Francisco', detail: 'Embarcadero waterfront', lon: -122.3933, lat: 37.7955, heading: 315 },
@@ -13,7 +14,7 @@ const places = [
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <div id="world" aria-label="Interactive 3D globe"></div>
-  <header><a class="brand" href="/">P<span> / </span>PARALLAX</a><span class="phase">WORLD EXPLORER / 02</span></header>
+  <header><a class="brand" href="/">P<span> / </span>PARALLAX</a><span class="phase">WORLD EXPLORER / 03</span></header>
   <aside aria-labelledby="explore-title">
     <div class="eyebrow">A DIFFERENT POINT OF VIEW</div>
     <h1 id="explore-title">The world.<br><em>At eye level.</em></h1>
@@ -30,12 +31,16 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <div class="top-right"><span class="badge" id="mode">GLOBE VIEW</span><button id="overview" disabled>Back to globe</button></div>
   <div class="reticle" aria-hidden="true" hidden>+</div>
   <section class="tracking-panel" aria-label="Head tracking controls">
-    <div class="section-label">YOUR HEAD IS THE CONTROLLER</div>
+    <div class="section-label">LOOK WITH YOUR HEAD. WALK WITH YOUR HAND.</div>
     <p id="tracking-status" role="status">Camera off · land at a location to use head tracking.</p>
     <video id="camera-preview" muted playsinline aria-label="Mirrored webcam preview" hidden></video>
     <progress id="calibration" max="1" value="0" aria-label="Calibration progress" hidden></progress>
-    <button id="tracking-toggle" class="primary" disabled>Enable head tracking</button>
+    <button id="tracking-toggle" class="primary" disabled>Enable camera controls</button>
     <button id="recalibrate" hidden>Recalibrate centre</button>
+    <p id="hand-status" role="status">Hand: camera off</p>
+    <p id="walking-status" role="status">Land at a location to walk.</p>
+    <button id="stop-walking" disabled>Stop walking · Space</button>
+    <p class="control-guide">Hold an open palm to walk. Make a fist to stop.<br>Point left or right to turn in place.<br>Keyboard: W/S forward/back · A/D sideways<br>Arrow keys turn · drag to look with camera off.</p>
     <details><summary>Tracking settings</summary>
       <label>Sensitivity <output id="sensitivity-value">2×</output><input id="sensitivity" type="range" min="0.5" max="4" step="0.1" value="2"></label>
       <label>Dead zone <output id="deadzone-value">2°</output><input id="deadzone" type="range" min="0" max="6" step="0.5" value="2"></label>
@@ -55,6 +60,7 @@ const latitude = document.querySelector<HTMLInputElement>('#latitude')!
 const longitude = document.querySelector<HTMLInputElement>('#longitude')!
 const retryButton = document.querySelector<HTMLButtonElement>('#retry')!
 let viewer: Viewer | undefined
+let walker: Walker | undefined
 let handler: ScreenSpaceEventHandler | undefined
 let ready = false
 let mode: 'globe' | 'landing' | 'ground' = 'globe'
@@ -75,7 +81,7 @@ let basePitch = 0
 const tracker = new HeadTracker(preview, (message, detected, calibration) => {
   document.querySelector('#tracking-status')!.textContent = message
   document.querySelector('.tracking-panel')!.classList.toggle('detected', detected)
-  trackingToggle.textContent = tracker.active ? 'Stop head tracking' : 'Enable head tracking'
+  trackingToggle.textContent = tracker.active ? 'Stop camera controls' : 'Enable camera controls'
   trackingToggle.disabled = mode !== 'ground' || renderingFailed
   preview.hidden = !tracker.active
   recalibrate.hidden = !tracker.active
@@ -89,7 +95,12 @@ const tracker = new HeadTracker(preview, (message, detected, calibration) => {
     pitch: CesiumMath.clamp(basePitch + offset.pitch, -1.45, 1.45), roll: 0,
   } })
   viewer.scene.requestRender()
+}, (gesture) => {
+  walker?.gesture(gesture)
+  const labels = { none: 'not detected', unknown: 'detected · show an open palm, fist or pointing finger', walk: 'open palm · hold to walk', stop: 'fist · stopped', left: 'pointing left · hold to turn', right: 'pointing right · hold to turn' }
+  document.querySelector('#hand-status')!.textContent = `Hand: ${labels[gesture]}`
 })
+document.querySelector('#stop-walking')!.addEventListener('click', () => walker?.stop())
 trackingToggle.addEventListener('click', () => {
   if (tracker.active) tracker.stop()
   else if (mode === 'ground') void tracker.start()
@@ -104,8 +115,8 @@ for (const [id, key, suffix] of [
     document.querySelector(`#${id}-value`)!.textContent = `${value}${suffix}`
   })
 }
-const stopWhenHidden = () => { if (document.hidden) tracker.stop() }
-const stopOnExit = () => tracker.stop()
+const stopWhenHidden = () => { if (document.hidden) { tracker.stop(); walker?.stop() } }
+const stopOnExit = () => { tracker.stop(); walker?.stop() }
 document.addEventListener('visibilitychange', stopWhenHidden)
 window.addEventListener('pagehide', stopOnExit)
 
@@ -124,6 +135,9 @@ function controls(enabled: boolean) {
 }
 function setMode(next: typeof mode) {
   mode = next
+  walker?.setEnabled(next === 'ground')
+  document.querySelector<HTMLButtonElement>('#stop-walking')!.disabled = next !== 'ground'
+  if (next !== 'ground') document.querySelector('#walking-status')!.textContent = 'Land at a location to walk.'
   if (next !== 'ground' && tracker.active) tracker.stop()
   trackingToggle.disabled = next !== 'ground' || renderingFailed
   document.querySelector('#mode')!.textContent = next === 'globe' ? 'GLOBE VIEW' : next === 'landing' ? 'IN TRANSIT' : 'AT EYE LEVEL'
@@ -228,6 +242,13 @@ async function start() {
       viewer.camera.setView({ destination: Cartesian3.fromDegrees(10, 25, 20_000_000) })
       viewer.cesiumWidget.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK)
       const world = viewer
+      world.canvas.tabIndex = 0
+      world.canvas.addEventListener('pointerdown', () => world.canvas.focus())
+      walker = new Walker(world, (angle) => { baseHeading += angle }, (message) => {
+        document.querySelector('#walking-status')!.textContent = message
+        const point = world.camera.positionCartographic
+        locationLabel.textContent = `${CesiumMath.toDegrees(point.latitude).toFixed(5)}°, ${CesiumMath.toDegrees(point.longitude).toFixed(5)}° · WASD to walk`
+      })
       world.scene.renderError.addEventListener(() => {
         if (disposed || renderingFailed) return
         renderingFailed = true
@@ -307,6 +328,7 @@ retryButton.addEventListener('click', () => {
 if (import.meta.hot) import.meta.hot.dispose(() => {
   disposed = true
   tracker.stop()
+  walker?.destroy()
   document.removeEventListener('visibilitychange', stopWhenHidden)
   window.removeEventListener('pagehide', stopOnExit)
   revision++

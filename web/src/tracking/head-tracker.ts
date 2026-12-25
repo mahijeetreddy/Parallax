@@ -2,6 +2,7 @@ import { PoseFilter } from './pose.ts'
 import { VisionClient } from './vision-client.ts'
 import type { Pose } from './pose.ts'
 import { withTimeout } from '../timeout.ts'
+import type { Gesture } from './gestures.ts'
 
 export class HeadTracker {
   readonly filter = new PoseFilter()
@@ -16,11 +17,13 @@ export class HeadTracker {
   private video: HTMLVideoElement
   private report: (text: string, detected: boolean, progress: number) => void
   private onPose: (pose: Pose, calibratedNow: boolean) => void
+  private onGesture: (gesture: Gesture) => void
 
-  constructor(video: HTMLVideoElement, report: HeadTracker['report'], onPose: HeadTracker['onPose']) {
+  constructor(video: HTMLVideoElement, report: HeadTracker['report'], onPose: HeadTracker['onPose'], onGesture: HeadTracker['onGesture'] = () => {}) {
     this.video = video
     this.report = report
     this.onPose = onPose
+    this.onGesture = onGesture
   }
 
   async start() {
@@ -51,7 +54,7 @@ export class HeadTracker {
       this.vision = new VisionClient(worker, (message) => {
         if (generation === this.generation) this.report(message, false, 0)
       })
-      await this.vision.request('init', 45_000)
+      await this.vision.request('init', 60_000)
       if (generation !== this.generation) return
       this.calibrate()
       this.lastFrame = -1
@@ -71,6 +74,7 @@ export class HeadTracker {
   }
 
   calibrate() {
+    this.onGesture('none')
     this.filter.calibrate()
     this.report('Look straight ahead and hold still for two seconds.', false, 0)
   }
@@ -87,9 +91,12 @@ export class HeadTracker {
         void capture.then((bitmap) => { if (generation !== this.generation) bitmap.close() }, () => {})
         const bitmap = await withTimeout(capture, 5000)
         if (generation !== this.generation) return
-        const pose = await this.vision.request('frame', 5000, bitmap, now)
+        const result = await this.vision.request('frame', 5000, bitmap, now)
         if (generation !== this.generation) return
+        const pose = result?.pose ?? null
         const filtered = this.filter.update(pose, now)
+        // Gestures cannot move the camera during calibration or face loss.
+        this.onGesture(filtered.offset && performance.now() - now < 600 ? result?.gesture ?? 'none' : 'none')
         if (!pose) this.report('Face not detected. Face the camera and improve the lighting.', false, 0)
         else if (!filtered.offset) this.report(`Hold still, looking straight ahead… ${Math.round(filtered.progress * 100)}%`, true, filtered.progress)
         else {
@@ -97,6 +104,7 @@ export class HeadTracker {
           this.onPose(filtered.offset, filtered.calibratedNow)
         }
       } else if (now - (this.lastRun || this.startedAt) > 2000) {
+        this.onGesture('none')
         this.filter.update(null, now)
         this.report('Waiting for camera frames. Check your webcam connection.', false, 0)
       }
@@ -109,6 +117,7 @@ export class HeadTracker {
   }
 
   stop() {
+    this.onGesture('none')
     this.generation++
     this.active = false
     cancelAnimationFrame(this.frame)

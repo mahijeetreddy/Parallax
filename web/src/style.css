@@ -52,6 +52,9 @@ input { width: 100%; margin-top: 7px; padding: 10px; color: white; background: #
 .tracking-panel output { float: right; color: #c7efa6; }
 .tracking-panel input { padding: 0; accent-color: #c7efa6; }
 .privacy { font-size: 10px; color: #a4b8bf; line-height: 1.6; margin: 14px 0 0; }
+.control-guide { font-size: 10px; color: #b9cbcc; line-height: 1.8; }
+#hand-status, #walking-status { font-size: 11px; color: #c7efa6; line-height: 1.5; }
+#stop-walking { width: 100%; padding: 10px; border: 1px solid #eac39380; border-radius: 5px; background: #342a20; color: #ffe2bd; font-size: 12px; }
 @media (max-width: 1000px) { body:not(.on-ground) .tracking-panel { display: none; } .on-ground aside { display: none; } }
 @media (max-width: 700px) { .tracking-panel { top: 110px; right: 16px; width: 240px; } }
 @media (max-height: 760px) and (min-width: 701px) { aside { top: 76px; padding: 20px; } h1 { font-size: 32px; margin: 12px 0; } .intro { margin-bottom: 16px; } .places { margin-bottom: 16px; } .note { display: none; } }

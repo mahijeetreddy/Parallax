@@ -27,7 +27,7 @@ test('reports loading stages and resolves ready and frame results', async () => 
   assert.deepEqual(stages, ['Starting runtime'])
   const frame = client.request('frame', 100)
   port.reply({ type: 'pose', id: port.sent[1].id, pose: { yaw: .1, pitch: .2 } })
-  assert.deepEqual(await frame, { yaw: .1, pitch: .2 })
+  assert.deepEqual(await frame, { pose: { yaw: .1, pitch: .2 }, gesture: 'none' })
   client.close()
 })
 test('Stop and worker errors release pending requests', async () => {

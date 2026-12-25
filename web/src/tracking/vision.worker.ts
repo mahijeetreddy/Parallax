@@ -1,7 +1,9 @@
-import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
+import { FaceLandmarker, HandLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
 import { poseFromMatrix } from './pose'
+import { classifyHand } from './gestures'
 
 let model: FaceLandmarker | undefined
+let hands: HandLandmarker | undefined
 const progress = (message: string) => self.postMessage({ type: 'progress', message })
 self.onmessage = async (event: MessageEvent<{ type: 'init' | 'frame'; id: number; bitmap?: ImageBitmap; timestamp: number }>) => {
   const { type, id, bitmap, timestamp } = event.data
@@ -22,11 +24,20 @@ self.onmessage = async (event: MessageEvent<{ type: 'init' | 'frame'; id: number
         runningMode: 'VIDEO', numFaces: 1, outputFacialTransformationMatrixes: true,
         minFaceDetectionConfidence: .6, minFacePresenceConfidence: .6, minTrackingConfidence: .6,
       })
+      progress('Loading hand gestures on your device…')
+      const handResponse = await fetch('/models/hand_landmarker.task', { signal: AbortSignal.timeout(20_000) })
+      if (!handResponse.ok || handResponse.headers.get('content-type')?.includes('text/html')) throw new Error('Hand model file is missing. Restart the server and reload.')
+      hands = await HandLandmarker.createFromOptions(files, {
+        baseOptions: { modelAssetBuffer: new Uint8Array(await handResponse.arrayBuffer()), delegate: 'CPU' },
+        canvas: new OffscreenCanvas(640, 480), runningMode: 'VIDEO', numHands: 1,
+        minHandDetectionConfidence: .6, minHandPresenceConfidence: .6, minTrackingConfidence: .6,
+      })
       self.postMessage({ type: 'ready', id })
     } else {
       if (!model || !bitmap) throw new Error('Tracking model is not ready.')
       const result = model.detectForVideo(bitmap, timestamp)
-      self.postMessage({ type: 'pose', id, pose: poseFromMatrix(result.facialTransformationMatrixes[0]) })
+      const handResult = hands?.detectForVideo(bitmap, timestamp)
+      self.postMessage({ type: 'pose', id, pose: poseFromMatrix(result.facialTransformationMatrixes[0]), gesture: classifyHand(handResult?.landmarks[0]) })
     }
   } catch (error) {
     self.postMessage({ type: 'error', id, message: error instanceof Error ? error.message : 'Face tracking failed.' })

@@ -30,6 +30,7 @@ for (const [asset, source] of [
   ['vision/wasm/vision_wasm_module_internal.js', 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_module_internal.js'],
   ['vision/wasm/vision_wasm_module_internal.wasm', 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_module_internal.wasm'],
   ['models/face_landmarker.task', 'public/models/face_landmarker.task'],
+  ['models/hand_landmarker.task', 'public/models/hand_landmarker.task'],
 ]) {
   const expected = await readFile(source)
   let actual

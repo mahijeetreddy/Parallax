@@ -1,11 +1,11 @@
-# Build progress
+﻿# Build progress
 
 Follow one phase at a time and verify its acceptance gate before proceeding.
 
 - Phase 0: TypeScript/Vite scaffold, Cesium and MediaPipe dependencies, provider configuration boundary, Go health endpoint, environment examples, setup screen.
 - Phase 1: Implemented globe, coordinate/map picking, featured locations, sampled terrain landing, drag-to-look and return to globe. Build and asset access verified; browser acceptance remains pending.
 - Phase 2: Implemented Face Landmarker, continuous two-second calibration, head yaw/pitch, dead zone, time-based smoothing, sensitivity and webcam lifecycle handling. Real-webcam acceptance pending.
-- Phase 3: Held open-palm walking, fist stop, pointing steer; terrain following; WASD/mouse fallback. Verify with a webcam. Shoulder leaning needs a pose model beyond the planned face/hand models.
+- Phase 3: Implemented open-palm walking, fist stop, pointing steer, terrain following and WASD/mouse fallback. Build and 22 automated tests pass; live webcam acceptance is pending.
 - Phase 4: Featured places, visits, position WebSocket, geography challenge, SQLite scores, validation and rate limiting.
 - Phase 5: Onboarding, detection indicators, loading states, starting places, permission/low-light handling.
 - Phase 6: Check current hosting availability and pricing before deployment. Prepare README, demo instructions and LinkedIn draft. Account setup and a real webcam recording need the user.
@@ -51,5 +51,14 @@ No paid services are enabled. Do not assume hosting free tiers remain available;
 - User reported non-stop head-tracking loading; exact failing startup stage could not be observed because browser access is unavailable.
 - Moved model initialization and inference off the rendering/UI thread into a module worker. Main-thread deadlines can now terminate stalled WASM work; startup stages and errors are visible.
 - Correctly selected the MediaPipe ES module WASM loader for the module worker, and checked its served bytes plus the face model.
-- Relaxed calibration's frame-gap threshold and minimum sample count so 3–4 FPS detection can complete calibration. Face loss still resets incomplete calibration.
+- Relaxed calibration's frame-gap threshold and minimum sample count so 3â€“4 FPS detection can complete calibration. Face loss still resets incomplete calibration.
 - Regression tests cover hung workers, worker errors, cancellation, stage reporting, frame results and slow-device calibration. Real-webcam verification remains pending.
+
+## Phase 3 implementation
+
+- Added one-hand open-palm walking, fist stop, index-finger steering, 300 ms hold filtering and 600 ms stale-result expiry. Gestures are gated on successful head calibration and face detection.
+- Added WASD, arrow-key turning, Space/Stop, diagonal speed normalization, keyboard focus handling and blur/tab cleanup.
+- Added per-frame cached terrain following and at-most-once-per-second detailed refinement; unknown ground blocks translation.
+- The user requested Phase 3 after the startup recovery update; the agent has not independently observed successful live head tracking.
+- Build, gesture/motion/lifecycle tests and local asset checks pass. Live street walking and webcam responsiveness remain pending; Phase 4 has not started.
+
