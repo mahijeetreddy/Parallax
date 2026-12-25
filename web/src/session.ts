@@ -46,7 +46,7 @@ export class SessionHub {
  constructor(hooks: Hooks) {
   this.hooks = hooks
   document.body.insertAdjacentHTML('beforeend', `
-   <button id="open-journal" type="button">Visits & challenges</button>
+   <button id="open-journal" type="button" aria-label="Visits and challenges" aria-haspopup="dialog"><i data-lucide="book-open"></i><span>Journal</span></button>
    <dialog id="journal" aria-labelledby="journal-title"><div class="journal-heading"><h2 id="journal-title">Your world journal</h2><button id="close-journal" aria-label="Close journal">×</button></div>
     <p id="backend-status" role="status">Connecting to the Go backend…</p><button id="reconnect-backend">Reconnect</button>
     <section><h3>Where in the world?</h3><p>Explore a mystery location, then choose your guess on the globe. Each round allows one guess.</p>

@@ -6,6 +6,9 @@ import { withTimeout } from './timeout'
 import { HeadTracker } from './tracking/head-tracker'
 import { Walker } from './movement/walker'
 import { SessionHub } from './session'
+import { explorerShell } from './ui/shell'
+import { ExplorerPanels } from './ui/panels'
+import { createIcons, Compass, MapPin, SlidersHorizontal, CircleHelp, BookOpen, X, Camera, Globe, Square } from 'lucide'
 
 let places = [
   { name: 'San Francisco', detail: 'Embarcadero waterfront', lon: -122.3933, lat: 37.7955, heading: 315 },
@@ -13,60 +16,7 @@ let places = [
   { name: 'Grand Canyon', detail: 'Mather Point', lon: -112.1078, lat: 36.0617, heading: 0 },
 ]
 
-document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-  <div id="world" aria-label="Interactive 3D globe"></div>
-  <header><a class="brand" href="/">P<span> / </span>PARALLAX</a><span class="phase">WORLD EXPLORER / 05</span></header>
-  <button id="open-guide" aria-haspopup="dialog">How to explore</button>
-  <dialog id="guide" aria-labelledby="guide-title">
-    <div class="eyebrow">WELCOME TO PARALLAX</div>
-    <h2 id="guide-title">Your next perspective.</h2>
-    <p>Explore real terrain and city buildings from two metres above the ground.</p>
-    <ol class="guide-steps">
-      <li><strong>Choose a place</strong><p>Pick a featured destination or click the globe. Terrain loads first, then you fly down to eye level.</p></li>
-      <li><strong>Look around</strong><p>Drag the scene to look. For head controls, enable your camera after landing. Face the camera and hold still for two seconds to set your centre.</p></li>
-      <li><strong>Take a walk</strong><p>Use W/S to move forward or back, A/D to step sideways, and arrow keys to turn. With camera controls, hold an open palm to walk, a fist to stop, or point sideways to turn.</p></li>
-    </ol>
-    <p class="guide-tip">Press Space or Stop walking at any time. Keep your face well lit; if tracking loses your face or hand, gesture movement stops.</p>
-    <p class="privacy">Camera controls are optional. Video is processed on this device, with no recording or audio. Visits and scores are saved by the journal.</p>
-    <form method="dialog"><button class="primary" autofocus>Got it · explore the world</button></form>
-  </dialog>
-  <aside aria-labelledby="explore-title">
-    <div class="eyebrow">A DIFFERENT POINT OF VIEW</div>
-    <h1 id="explore-title">The world.<br><em>At eye level.</em></h1>
-    <p class="intro">Pick a point on the globe.<br>See what it looks like from the ground.</p>
-    <div class="section-label">START SOMEWHERE EXTRAORDINARY</div>
-    <div class="places">${places.map((p, i) => `<button class="place" data-place="${i}" disabled><span><strong>${p.name}</strong><small>${p.detail}</small></span><span aria-hidden="true">↗</span></button>`).join('')}</div>
-    <form id="coordinates">
-      <div class="section-label">OR ENTER COORDINATES</div>
-      <div class="fields"><label>Latitude<input id="latitude" type="number" step="any" min="-90" max="90" placeholder="48.8556" required></label><label>Longitude<input id="longitude" type="number" step="any" min="-180" max="180" placeholder="2.2985" required></label></div>
-      <button id="land" class="primary" disabled>Explore this location <span aria-hidden="true">↗</span></button>
-    </form>
-    <p class="note">Aerial imagery + terrain + simplified buildings.<br>Building facades are not photographic.</p>
-  </aside>
-  <div class="top-right"><span class="badge" id="mode">GLOBE VIEW</span><button id="overview" disabled>Back to globe</button></div>
-  <div class="reticle" aria-hidden="true" hidden>+</div>
-  <section class="tracking-panel" aria-label="Head tracking controls">
-    <div class="section-label">LOOK WITH YOUR HEAD. WALK WITH YOUR HAND.</div>
-    <div class="detection-indicators"><span id="face-indicator">Face · off</span><span id="hand-indicator">Hand · off</span></div>
-    <p id="tracking-status" role="status">Camera off · land at a location to use head tracking.</p>
-    <video id="camera-preview" muted playsinline aria-label="Mirrored webcam preview" hidden></video>
-    <progress id="calibration" max="1" value="0" aria-label="Calibration progress" hidden></progress>
-    <button id="tracking-toggle" class="primary" disabled>Enable camera controls</button>
-    <button id="recalibrate" hidden>Recalibrate centre</button>
-    <p id="hand-status" role="status">Hand: camera off</p>
-    <p id="walking-status" role="status">Land at a location to walk.</p>
-    <button id="stop-walking" disabled>Stop walking · Space</button>
-    <p class="control-guide">Hold an open palm to walk. Make a fist to stop.<br>Point left or right to turn in place.<br>Keyboard: W/S forward/back · A/D sideways<br>Arrow keys turn · drag to look with camera off.</p>
-    <details><summary>Tracking settings</summary>
-      <label>Sensitivity <output id="sensitivity-value">2×</output><input id="sensitivity" type="range" min="0.5" max="4" step="0.1" value="2"></label>
-      <label>Dead zone <output id="deadzone-value">2°</output><input id="deadzone" type="range" min="0" max="6" step="0.5" value="2"></label>
-      <label>Smoothing <output id="smoothing-value">140 ms</output><input id="smoothing" type="range" min="40" max="400" step="20" value="140"></label>
-    </details>
-    <p class="privacy">Video stays on your device. No recording or audio.</p>
-  </section>
-  <section class="status-card" aria-label="Explorer status"><span class="status-dot"></span><div><p id="status" role="status">Connecting to the world…</p><p id="location">Drag to orbit · Scroll to zoom · Click to land</p></div><span id="stream" hidden>STREAMING</span></section>
-  <div id="error" role="alert" hidden><strong>We couldn’t complete that request.</strong><p id="error-message"></p><button id="retry">Retry connection</button><button id="dismiss-error">Dismiss</button></div>
-`
+document.querySelector<HTMLDivElement>('#app')!.innerHTML = explorerShell(places)
 
 const status = document.querySelector<HTMLElement>('#status')!
 const locationLabel = document.querySelector<HTMLElement>('#location')!
@@ -110,6 +60,8 @@ const journal = new SessionHub({
   pause: () => { tracker.stop(); walker?.stop() },
   challengeChanged: (active) => {
     document.body.classList.toggle('in-challenge', active)
+    document.querySelector<HTMLButtonElement>('#open-places')!.disabled = active
+    if (active) panels.show(null)
     if (!active) status.textContent = 'Choose your next perspective'
   },
 })
@@ -127,6 +79,11 @@ const tracker = new HeadTracker(preview, (message, detected, calibration) => {
   recalibrate.hidden = !tracker.active
   progress.hidden = !tracker.active || calibration === 1
   progress.value = calibration
+  const cameraState = document.querySelector<HTMLElement>('#camera-state')!
+  const cameraLabel = !tracker.active ? 'Camera off' : detected ? calibration === 1 ? 'Head tracking ready' : 'Calibrating…' : 'Camera · waiting for face'
+  if (cameraState.textContent !== cameraLabel) cameraState.textContent = cameraLabel
+  cameraState.classList.toggle('found', detected && calibration === 1)
+  if (tracker.active) document.querySelector<HTMLElement>('#next-step')!.hidden = true
 }, (offset, calibratedNow) => {
   if (!viewer || mode !== 'ground' || renderingFailed) return
   if (calibratedNow) { baseHeading = viewer.camera.heading; basePitch = viewer.camera.pitch }
@@ -146,17 +103,35 @@ const tracker = new HeadTracker(preview, (message, detected, calibration) => {
   handIndicator.classList.toggle('found', gesture !== 'none')
 })
 
+const panels = new ExplorerPanels(document, panel => {
+  walker?.stop()
+  if (panel === 'places') tracker.stop()
+  document.querySelector<HTMLElement>('#next-step')!.hidden = true
+})
+document.querySelector('#main-nav')!.insertBefore(document.querySelector('#open-journal')!, document.querySelector('#open-guide'))
+createIcons({ icons: { Compass, MapPin, SlidersHorizontal, CircleHelp, BookOpen, X, Camera, Globe, Square }, attrs: { 'aria-hidden': 'true', focusable: 'false' } })
+let groundTipSeen = false
+try { groundTipSeen = localStorage.getItem('parallax-ground-tip-seen') === '1' } catch { /* Tip still works without storage. */ }
+function dismissGroundTip() {
+  document.querySelector<HTMLElement>('#next-step')!.hidden = true
+  groundTipSeen = true
+  try { localStorage.setItem('parallax-ground-tip-seen', '1') } catch { /* Optional preference. */ }
+}
+for (const id of ['dismiss-step', 'use-keyboard']) document.querySelector(`#${id}`)!.addEventListener('click', () => { dismissGroundTip(); viewer?.canvas.focus() })
+document.querySelector('#setup-camera')!.addEventListener('click', () => {
+  dismissGroundTip()
+  panels.show('controls', true)
+  if (mode === 'ground') void tracker.start()
+})
+
 const guide = document.querySelector<HTMLDialogElement>('#guide')!
 function openGuide() {
   tracker.stop()
   walker?.stop()
+  panels.show(null)
   guide.showModal()
 }
 document.querySelector('#open-guide')!.addEventListener('click', openGuide)
-guide.addEventListener('close', () => {
-  try { localStorage.setItem('parallax-guide-seen', '1') } catch { /* Storage can be disabled. */ }
-})
-try { if (!localStorage.getItem('parallax-guide-seen')) openGuide() } catch { openGuide() }
 document.querySelector('#dismiss-error')!.addEventListener('click', () => { errorPanel.hidden = true })
 document.querySelector('#stop-walking')!.addEventListener('click', () => walker?.stop())
 trackingToggle.addEventListener('click', () => {
@@ -214,6 +189,15 @@ function setMode(next: typeof mode) {
   document.querySelector('#mode')!.textContent = next === 'globe' ? 'GLOBE VIEW' : next === 'landing' ? 'IN TRANSIT' : 'AT EYE LEVEL'
   document.querySelector<HTMLElement>('.reticle')!.hidden = next !== 'ground'
   document.body.classList.toggle('on-ground', next === 'ground')
+  const isGround = next === 'ground'
+  for (const id of ['stop-walking', 'walking-status', 'camera-state']) document.querySelector<HTMLElement>(`#${id}`)!.hidden = !isGround
+  document.querySelector('#control-context')!.textContent = isGround ? 'Use keyboard controls right away, or enable your camera and hold still for two seconds.' : 'Choose a place first. Camera controls are optional.'
+  document.querySelector<HTMLElement>('#next-step')!.hidden = !isGround || groundTipSeen
+  panels.show(next === 'globe' && !journal.activeChallenge ? 'places' : null)
+  if (isGround) {
+    document.querySelector<HTMLElement>('#next-step')!.hidden = groundTipSeen
+    viewer?.canvas.focus()
+  }
   if (viewer) viewer.scene.screenSpaceCameraController.enableInputs = next === 'globe'
 }
 function updateStreaming() {
@@ -241,7 +225,7 @@ function overview() {
   status.textContent = 'Choose your next perspective'
   locationLabel.textContent = 'Drag to orbit · Scroll to zoom · Click to land'
   errorPanel.hidden = true
-  viewer.camera.flyTo({ destination: Cartesian3.fromDegrees(10, 25, 20_000_000), orientation: { heading: 0, pitch: -CesiumMath.PI_OVER_TWO, roll: 0 }, duration: 1.8 })
+  viewer.camera.flyTo({ destination: Cartesian3.fromDegrees(10, 25, 20_000_000), orientation: { heading: 0, pitch: -CesiumMath.PI_OVER_TWO, roll: 0 }, duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1.8 })
 }
 async function land(lon: number, lat: number, heading = 0, name = 'Selected location') {
   if (!viewer || !ready) return
@@ -277,7 +261,7 @@ async function land(lon: number, lat: number, heading = 0, name = 'Selected loca
     world.camera.flyTo({
       destination: Cartesian3.fromDegrees(lon, lat, point.height + 2),
       orientation: { heading: CesiumMath.toRadians(heading), pitch: 0, roll: 0 },
-      duration: 3,
+      duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 3,
       complete: () => {
         if (disposed || current !== revision) return
         clearFlightTimer()
@@ -459,6 +443,7 @@ retryButton.addEventListener('click', () => {
 if (import.meta.hot) import.meta.hot.dispose(() => {
   disposed = true
   journal.dispose()
+  panels.dispose()
   tracker.stop()
   walker?.destroy()
   document.removeEventListener('visibilitychange', stopWhenHidden)

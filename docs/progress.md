@@ -99,3 +99,10 @@ No paid services are enabled. Do not assume hosting free tiers remain available;
 - Added persistent tracking preferences and `npm test`; updated setup documentation. See [audit findings and remaining checks](reliability-audit.md).
 - 37 frontend tests, nine Go tests, Go vet, production build, both asset checks and the live backend proxy check pass. The local Go server was restarted with these changes. Visual/device checks remain pending.
 
+## Interface and accessibility pass
+
+- Added a unified toolbar, collapsible drawers, contextual optional camera setup, persistent ground controls and a more legible responsive theme using Lucide icons.
+- Added axe-core DOM checks, keyboard/focus tests and theme contrast checks. All 42 frontend tests and the production build pass.
+- Reduced-motion preferences now skip globe flights. Updated instructions to match the toolbar.
+- Visual/device acceptance remains pending because the inspection helper could not start. See [UI improvements and remaining checks](ui-improvements.md).
+
