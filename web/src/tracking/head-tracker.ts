@@ -81,6 +81,13 @@ export class HeadTracker {
 
   private tick = async (now: number) => {
     if (!this.active || !this.vision) return
+    if (!document.hasFocus()) {
+      this.onGesture('none')
+      this.filter.update(null, now)
+      this.report('Camera controls paused. Return to this window to continue.', false, 0)
+      this.frame = requestAnimationFrame(this.tick)
+      return
+    }
     const generation = this.generation
     try {
       // Detect only new video frames, at most 20 times per second.
@@ -93,6 +100,11 @@ export class HeadTracker {
         if (generation !== this.generation) return
         const result = await this.vision.request('frame', 5000, bitmap, now)
         if (generation !== this.generation) return
+        if (!document.hasFocus()) {
+          this.onGesture('none')
+          this.frame = requestAnimationFrame(this.tick)
+          return
+        }
         const pose = result?.pose ?? null
         const filtered = this.filter.update(pose, now)
         // Gestures cannot move the camera during calibration or face loss.

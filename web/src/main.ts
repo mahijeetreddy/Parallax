@@ -79,6 +79,7 @@ let viewer: Viewer | undefined
 let walker: Walker | undefined
 let handler: ScreenSpaceEventHandler | undefined
 let ready = false
+let starting = false
 let mode: 'globe' | 'landing' | 'ground' = 'globe'
 let revision = 0
 let disposed = false
@@ -113,7 +114,8 @@ const journal = new SessionHub({
   },
 })
 const tracker = new HeadTracker(preview, (message, detected, calibration) => {
-  document.querySelector('#tracking-status')!.textContent = message
+  const trackingStatus = document.querySelector('#tracking-status')!
+  if (trackingStatus.textContent !== message) trackingStatus.textContent = message
   document.querySelector('.tracking-panel')!.classList.toggle('detected', detected)
   const faceIndicator = document.querySelector<HTMLElement>('#face-indicator')!
   faceIndicator.textContent = !tracker.active ? 'Face · off' : detected ? calibration === 1 ? 'Face · ready' : 'Face · calibrating' : 'Face · waiting'
@@ -136,7 +138,9 @@ const tracker = new HeadTracker(preview, (message, detected, calibration) => {
 }, (gesture) => {
   walker?.gesture(gesture)
   const labels = { none: 'not detected', unknown: 'detected · show an open palm, fist or pointing finger', walk: 'open palm · hold to walk', stop: 'fist · stopped', left: 'pointing left · hold to turn', right: 'pointing right · hold to turn' }
-  document.querySelector('#hand-status')!.textContent = `Hand: ${labels[gesture]}`
+  const handStatus = document.querySelector('#hand-status')!
+  const message = `Hand: ${labels[gesture]}`
+  if (handStatus.textContent !== message) handStatus.textContent = message
   const handIndicator = document.querySelector<HTMLElement>('#hand-indicator')!
   handIndicator.textContent = gesture === 'none' ? 'Hand · waiting' : 'Hand · detected'
   handIndicator.classList.toggle('found', gesture !== 'none')
@@ -163,13 +167,25 @@ recalibrate.addEventListener('click', () => tracker.calibrate())
 for (const [id, key, suffix] of [
   ['sensitivity', 'sensitivity', '×'], ['deadzone', 'deadZoneDegrees', '°'], ['smoothing', 'smoothingMs', ' ms'],
 ] as const) {
-  document.querySelector<HTMLInputElement>(`#${id}`)!.addEventListener('input', (event) => {
-    const value = (event.target as HTMLInputElement).valueAsNumber
+  const input = document.querySelector<HTMLInputElement>(`#${id}`)!
+  try {
+    const stored = localStorage.getItem(`parallax-setting-${id}`)
+    const value = stored === null ? NaN : Number(stored)
+    if (Number.isFinite(value) && value >= Number(input.min) && value <= Number(input.max)) {
+      input.value = String(value)
+      tracker.filter[key] = input.valueAsNumber
+      document.querySelector(`#${id}-value`)!.textContent = `${input.value}${suffix}`
+    }
+  } catch { /* Use defaults when browser storage is unavailable. */ }
+  input.addEventListener('input', () => {
+    const value = input.valueAsNumber
     tracker.filter[key] = value
     document.querySelector(`#${id}-value`)!.textContent = `${value}${suffix}`
+    try { localStorage.setItem(`parallax-setting-${id}`, String(value)) } catch { /* Current-session settings still work. */ }
   })
 }
-const stopWhenHidden = () => { if (document.hidden) { tracker.stop(); walker?.stop() } }
+const pauseControls = () => { tracker.stop(); walker?.stop() }
+const stopWhenHidden = () => { if (document.hidden) pauseControls() }
 const stopOnExit = () => { tracker.stop(); walker?.stop(); journal.endVisit() }
 document.addEventListener('visibilitychange', stopWhenHidden)
 window.addEventListener('pagehide', stopOnExit)
@@ -290,6 +306,8 @@ async function land(lon: number, lat: number, heading = 0, name = 'Selected loca
 }
 
 async function start() {
+  if (starting || disposed || renderingFailed) return
+  starting = true
   ready = false
   controls(false)
   overviewButton.disabled = true
@@ -363,7 +381,7 @@ async function start() {
       }, ScreenSpaceEventType.MOUSE_MOVE)
       removeProgress = viewer.scene.globe.tileLoadProgressEvent.addEventListener((pending: number) => { terrainPending = pending; updateStreaming() })
     }
-    const source = await createWorldSource()
+    const source = await withTimeout(createWorldSource(), 30_000, (late) => late.tileset.destroy())
     if (disposed || renderingFailed) { source.tileset.destroy(); return }
     viewer.terrainProvider = source.terrainProvider
     viewer.scene.primitives.add(source.tileset)
@@ -378,8 +396,9 @@ async function start() {
   } catch {
     if (disposed || renderingFailed) return
     status.textContent = 'World connection unavailable'
-    showError('Check VITE_CESIUM_ION_TOKEN in web/.env.local and restart Vite after changing it. The token needs access to World Terrain and Cesium OSM Buildings. Also check your network and allowed URL restrictions. WebGL is required.', true)
+    showError('The world could not connect within 30 seconds, or a map request failed. Check your connection and retry. If this repeats, check the Cesium token and asset permissions in the project setup.', true)
   } finally {
+    starting = false
     retryButton.disabled = false
   }
 }

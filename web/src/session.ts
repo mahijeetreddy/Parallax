@@ -1,6 +1,10 @@
 ﻿export type Place = { name: string; detail: string; lon: number; lat: number; heading: number }
 type Visit = { id: string; name: string; lon: number; lat: number; seconds: number; distance: number; started: number }
 type Challenge = { id: string; lon: number; lat: number; heading: number }
+class ApiError extends Error {
+ status: number
+ constructor(message: string, status: number) { super(message); this.status = status }
+}
 type Hooks = {
  canExplore: () => boolean
  position: () => { lon: number; lat: number } | null
@@ -24,6 +28,9 @@ export class SessionHub {
  private connecting = false
  private guessing = false
  private submitting = false
+ private startingChallenge = false
+ private challengeRevision = 0
+ private refreshRevision = 0
  private hooks: Hooks
  private dialog: HTMLDialogElement
  private status: HTMLElement
@@ -40,7 +47,7 @@ export class SessionHub {
   this.hooks = hooks
   document.body.insertAdjacentHTML('beforeend', `
    <button id="open-journal" type="button">Visits & challenges</button>
-   <dialog id="journal"><div class="journal-heading"><h2>Your world journal</h2><button id="close-journal" aria-label="Close journal">×</button></div>
+   <dialog id="journal" aria-labelledby="journal-title"><div class="journal-heading"><h2 id="journal-title">Your world journal</h2><button id="close-journal" aria-label="Close journal">×</button></div>
     <p id="backend-status" role="status">Connecting to the Go backend…</p><button id="reconnect-backend">Reconnect</button>
     <section><h3>Where in the world?</h3><p>Explore a mystery location, then choose your guess on the globe. Each round allows one guess.</p>
     <label>Leaderboard name<input id="player-name" maxlength="32" value="Explorer"></label>
@@ -89,7 +96,7 @@ export class SessionHub {
    body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(10_000), keepalive,
   })
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.error ?? `Backend request failed (${response.status})`)
+  if (!response.ok) throw new ApiError(data.error ?? `Backend request failed (${response.status})`, response.status)
   return data as T
  }
  async connect() {
@@ -101,39 +108,59 @@ export class SessionHub {
    if (this.token) {
     // Only replace genuinely expired credentials, not credentials during an outage.
     const check = await fetch('/api/session', { headers: { Authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(5000) })
-    if (check.status === 401) this.token = ''
+    if (this.disposed) return
+    if (check.status === 401) {
+     this.token = ''
+     this.currentVisit = null
+     this.visitRevision++
+     this.closeSocket()
+     this.exitChallenge()
+    }
     else if (!check.ok) throw new Error('Backend is unavailable')
    }
    if (!this.token) {
-    this.token = (await this.api<{ token: string }>('/sessions', 'POST')).token
+    const session = await this.api<{ token: string }>('/sessions', 'POST')
+    if (this.disposed) return
+    this.token = session.token
     try { localStorage.setItem('parallax-session', this.token) } catch { /* Continue with memory-only session. */ }
    }
    if (this.disposed) return
    this.connected = true
    this.startButton.disabled = this.challenge !== null
    this.connectSocket()
-   await this.refresh()
+   await this.refresh().catch(() => { if (!this.disposed) this.status.textContent = 'Connected, but saved data could not refresh. Reopen the journal to retry.' })
   } catch {
+   if (this.disposed) return
    this.connected = false
+   this.closeSocket()
    this.startButton.disabled = true
    this.status.textContent = 'Backend offline. Run the Go server, then reconnect. World exploration still works.'
-  } finally { this.connecting = false; this.reconnectButton.disabled = false }
+  } finally { this.connecting = false; if (!this.disposed) this.reconnectButton.disabled = false }
+ }
+ private closeSocket() {
+  this.socketReady = false
+  if (!this.socket) return
+  this.socket.onopen = this.socket.onmessage = this.socket.onclose = this.socket.onerror = null
+  this.socket.close()
+  this.socket = undefined
  }
  private connectSocket() {
   if (this.disposed) return
   clearTimeout(this.reconnectTimer)
-  if (this.socket) { this.socket.onclose = null; this.socket.close() }
-  this.socketReady = false
+  if (this.socketReady && this.socket?.readyState === WebSocket.OPEN) return
+  this.closeSocket()
   const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`)
   this.socket = socket
-  socket.onopen = () => socket.send(JSON.stringify({ type: 'auth', token: this.token }))
+  socket.onopen = () => { if (!this.disposed && this.socket === socket) socket.send(JSON.stringify({ type: 'auth', token: this.token })) }
   socket.onmessage = (event) => {
+   if (this.disposed || this.socket !== socket) return
    let message
    try { message = JSON.parse(event.data) } catch { return }
    if (message.type === 'ready') { this.socketReady = true; this.status.textContent = 'Connected · visits save automatically' }
    else if (message.type === 'error') this.status.textContent = message.error
   }
   socket.onclose = (event) => {
+   if (this.socket !== socket) return
    this.socketReady = false
    if (this.disposed) return
    if (event.code === 1008 || event.code === 1013) {
@@ -173,10 +200,11 @@ export class SessionHub {
   if (id) void this.api(`/visits/${id}/finish`, 'POST', undefined, true).catch(() => { this.status.textContent = 'Visit saved through the last position update; finish could not be confirmed.' })
  }
  private async refresh() {
+  const revision = ++this.refreshRevision
   const [visits, scores] = await Promise.all([
    this.api<Visit[]>('/visits'), this.api<{player:string;score:number;distanceKm:number}[]>('/leaderboard'),
   ])
-  if (this.disposed) return
+  if (this.disposed || revision !== this.refreshRevision) return
   this.visits.replaceChildren()
   if (!visits.length) this.visits.textContent = 'No saved visits yet.'
   for (const visit of visits) {
@@ -184,7 +212,10 @@ export class SessionHub {
    button.className = 'saved-visit'
    button.textContent = `${visit.name} · ${visit.distance.toFixed(1)} m · ${Math.round(visit.seconds)} s`
    button.disabled = this.challenge !== null
-   button.addEventListener('click', () => { this.dialog.close(); this.hooks.land({ ...visit, detail: '', heading: 0 }) })
+   button.addEventListener('click', () => {
+    if (this.challenge || !this.hooks.canExplore()) return
+    this.dialog.close(); this.hooks.land({ ...visit, detail: '', heading: 0 })
+   })
    this.visits.append(button)
   }
   this.leaderboard.replaceChildren()
@@ -196,17 +227,22 @@ export class SessionHub {
   if (!scores.length) this.leaderboard.textContent = 'Finish a challenge to set the first score.'
  }
  open() {
+  if (this.disposed) return
   this.hooks.pause()
   this.dialog.showModal()
   if (this.connected) void this.refresh().catch(() => { this.status.textContent = 'Could not refresh saved data. Try reconnecting.' })
  }
  private async startChallenge() {
+  if (this.disposed || this.challenge || this.startingChallenge || this.submitting) return
   if (!this.hooks.canExplore()) { this.result.textContent = 'Wait for the world to finish connecting, then start a challenge.'; return }
+  this.startingChallenge = true
+  const revision = ++this.challengeRevision
   this.startButton.disabled = true
   this.result.textContent = 'Choosing a mystery location…'
   try {
-   this.challenge = await this.api<Challenge>('/challenges', 'POST')
-   if (this.disposed) return
+   const challenge = await this.api<Challenge>('/challenges', 'POST')
+   if (this.disposed || revision !== this.challengeRevision) return
+   this.challenge = challenge
    this.hooks.challengeChanged(true)
    this.guessButton.hidden = false
    this.exitButton.hidden = false
@@ -214,37 +250,55 @@ export class SessionHub {
    this.result.textContent = 'Explore, then reopen this journal to choose your guess. Round expires in 30 minutes.'
    this.dialog.close()
    this.hooks.land({ ...this.challenge, name: 'Mystery location', detail: '' })
-  } catch (error) { this.result.textContent = error instanceof Error ? error.message : 'Could not start challenge'; this.startButton.disabled = false }
+  } catch (error) {
+   if (!this.disposed && revision === this.challengeRevision) this.result.textContent = error instanceof Error ? error.message : 'Could not start challenge'
+  } finally {
+   this.startingChallenge = false
+   if (!this.disposed) this.startButton.disabled = !this.connected || this.challenge !== null
+  }
  }
  private exitChallenge() {
+  this.challengeRevision++
   this.challenge = null
   this.guessing = false
   this.hooks.challengeChanged(false)
   this.guessButton.hidden = this.exitButton.hidden = true
   document.querySelector<HTMLElement>('#return-challenge')!.hidden = true
-  this.startButton.disabled = !this.connected
+  this.startButton.disabled = !this.connected || this.submitting || this.startingChallenge
   this.result.textContent = 'Challenge exited. You can explore freely.'
   for (const button of this.visits.querySelectorAll<HTMLButtonElement>('button')) button.disabled = false
  }
  async submitGuess(lon: number, lat: number) {
-  if (!this.challenge || !this.guessing || this.submitting) return
+  if (this.disposed || !this.challenge || !this.guessing || this.submitting) return
+  const revision = this.challengeRevision
+  const challenge = this.challenge
   this.submitting = true
   this.result.textContent = 'Checking your guess…'
   this.open()
   try {
-   const result = await this.api<{ score:number;distanceKm:number;place:string }>(`/challenges/${this.challenge.id}/guess`, 'POST', { lon, lat, player: this.player.value.trim() || 'Explorer' })
+   const result = await this.api<{ score:number;distanceKm:number;place:string }>(`/challenges/${challenge.id}/guess`, 'POST', { lon, lat, player: this.player.value.trim() || 'Explorer' })
+   if (this.disposed || revision !== this.challengeRevision) return
    this.exitChallenge()
    this.result.textContent = `${result.place}: ${result.distanceKm.toFixed(1)} km away — ${result.score} / 5000 points!`
-   await this.refresh()
-  } catch (error) { this.result.textContent = error instanceof Error ? error.message : 'Could not submit guess' }
-  finally { this.submitting = false }
+   await this.refresh().catch(() => { if (!this.disposed) this.status.textContent = 'Your score was saved. Reopen the journal to refresh the leaderboard.' })
+  } catch (error) {
+   if (this.disposed || revision !== this.challengeRevision) return
+   if (error instanceof ApiError && [404, 409, 410].includes(error.status)) this.exitChallenge()
+   this.result.textContent = error instanceof Error ? error.message : 'Could not submit guess'
+  }
+  finally {
+   this.submitting = false
+   if (!this.disposed) this.startButton.disabled = !this.connected || this.challenge !== null || this.startingChallenge
+  }
  }
  dispose() {
   this.endVisit()
   this.disposed = true
+  this.challengeRevision++
+  this.refreshRevision++
   clearInterval(this.timer)
   clearTimeout(this.reconnectTimer)
-  if (this.socket) { this.socket.onclose = null; this.socket.close() }
+  this.closeSocket()
   this.dialog.remove()
   document.querySelector('#open-journal')?.remove()
  }

@@ -199,3 +199,36 @@ func TestWebSocketOriginAndAuthentication(t *testing.T) {
 		t.Fatal("accepted invalid auth")
 	}
 }
+
+func TestUnicodeNamesAndExpiredChallenges(t *testing.T) {
+	a, s := testAPI(t)
+	tok := newSession(t, s)
+	code, _ := request(t, s, "POST", "/api/visits", tok, map[string]any{"name": strings.Repeat("東", 80), "lon": 0, "lat": 0})
+	if code != 201 {
+		t.Fatalf("valid Unicode visit rejected: %d", code)
+	}
+	code, _ = request(t, s, "POST", "/api/visits", tok, map[string]any{"name": strings.Repeat("東", 81), "lon": 0, "lat": 0})
+	if code != 400 {
+		t.Fatalf("overlong visit accepted: %d", code)
+	}
+	_, c := request(t, s, "POST", "/api/challenges", tok, nil)
+	path := "/api/challenges/" + c["id"].(string) + "/guess"
+	guess := map[string]any{"player": strings.Repeat("界", 33), "lon": c["lon"], "lat": c["lat"]}
+	code, _ = request(t, s, "POST", path, tok, guess)
+	if code != 400 {
+		t.Fatalf("overlong name accepted: %d", code)
+	}
+	guess["player"] = strings.Repeat("界", 32)
+	code, _ = request(t, s, "POST", path, tok, guess)
+	if code != 200 {
+		t.Fatalf("valid Unicode player rejected: %d", code)
+	}
+	_, c = request(t, s, "POST", "/api/challenges", tok, nil)
+	if _, err := a.db.Exec("UPDATE challenges SET started=? WHERE id=?", time.Now().Add(-31*time.Minute).Unix(), c["id"]); err != nil {
+		t.Fatal(err)
+	}
+	code, _ = request(t, s, "POST", "/api/challenges/"+c["id"].(string)+"/guess", tok, guess)
+	if code != 410 {
+		t.Fatalf("expired challenge accepted: %d", code)
+	}
+}

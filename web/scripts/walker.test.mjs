@@ -18,7 +18,7 @@ function setup(ground = 10) {
   const world = { camera, scene: { globe: { getHeight: () => ground }, requestRender() {} }, terrainProvider: {} }
   const walker = new Walker(world, () => {}, () => {})
   const key = (code, repeat = false) => listeners.get('keydown')({ code, repeat, target: null, preventDefault() {} })
-  return { walker, camera, key, listeners, frame: () => nextFrame?.(performance.now() + 30), moved: () => moved }
+  return { walker, world, camera, key, listeners, frame: (now = performance.now() + 30) => nextFrame?.(now), moved: () => moved }
 }
 test('W moves along heading and stays at eye height; Space stays stopped under key repeat', () => {
   const s = setup()
@@ -71,5 +71,35 @@ test('movement keys inside the help or journal dialog do not move the world', ()
   s.frame()
   assert.equal(s.moved(), 0)
   assert.equal(s.camera.heading, 0)
+  s.walker.destroy()
+})
+
+test('focused controls keep Space and arrow keys for native keyboard interaction', () => {
+  const s = setup()
+  s.walker.setEnabled(true)
+  for (const element of ['button', 'summary', 'a[href]', 'input']) {
+    const target = new HTMLElement()
+    target.closest = selector => selector.split(',').includes(element) ? {} : null
+    for (const code of ['KeyW', 'ArrowLeft', 'Space']) {
+      s.listeners.get('keydown')({ code, target, preventDefault() { assert.fail(`${element} lost its keyboard action`) } })
+    }
+  }
+  s.frame()
+  assert.equal(s.moved(), 0)
+  assert.equal(s.camera.heading, 0)
+  s.walker.destroy()
+})
+
+test('standing still reuses landing height; walking starts detailed terrain requests', async () => {
+  const s = setup()
+  let requests = 0
+  Object.defineProperty(s.world.terrainProvider, 'availability', { get() { requests++; return undefined } })
+  s.walker.setEnabled(true)
+  const began = performance.now() + 2000
+  for (let i = 0; i < 50; i++) s.frame(began + i * 50)
+  assert.equal(requests, 0, 'stationary viewer must not repeatedly query terrain')
+  s.key('KeyW')
+  for (let i = 50; i < 75; i++) { s.frame(began + i * 50); await Promise.resolve() }
+  assert.ok(requests > 0, 'moving into new ground still refines its height')
   s.walker.destroy()
 })

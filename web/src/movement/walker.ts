@@ -49,11 +49,11 @@ export class Walker {
   gesture(gesture: Gesture) { if (this.enabled) this.gestures.update(gesture, performance.now()) }
   stop = () => { this.keys.clear(); this.gestures.reset(true) }
   private focus = (event: FocusEvent) => {
-    if (event.target instanceof HTMLElement && event.target.matches('input,textarea,select,button,summary,[contenteditable]')) this.stop()
+    if (event.target instanceof HTMLElement && event.target.matches('input,textarea,select,button,summary,a[href],dialog,[contenteditable]')) this.stop()
   }
   private keyDown = (event: KeyboardEvent) => {
     if (!this.enabled || event.ctrlKey || event.altKey || event.metaKey || event.repeat) return
-    if (event.target instanceof HTMLElement && event.target.closest('dialog,input,textarea,select,[contenteditable]')) return
+    if (event.target instanceof HTMLElement && event.target.closest('dialog,input,textarea,select,button,summary,a[href],[contenteditable]')) return
     if (event.code === 'Space') { event.preventDefault(); this.stop(); return }
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(event.code)) {
       event.preventDefault()
@@ -81,7 +81,8 @@ export class Walker {
     const next = walkingStep(current.longitude, current.latitude, camera.heading, forward, strafe, dt)
     const position = new Cartographic(next.longitude, next.latitude)
     let ground = this.world.scene.globe.getHeight(position)
-    if (this.sample && Cartesian3.distance(Cartesian3.fromRadians(position.longitude, position.latitude), Cartesian3.fromRadians(this.sample.longitude, this.sample.latitude)) < 2) {
+    const distanceFromSample = this.sample ? Cartesian3.distance(Cartesian3.fromRadians(position.longitude, position.latitude), Cartesian3.fromRadians(this.sample.longitude, this.sample.latitude)) : Infinity
+    if (this.sample && distanceFromSample < 2) {
       const sampleGround = this.world.scene.globe.getHeight(this.sample)
       if (Number.isFinite(ground) && Number.isFinite(sampleGround)) ground! += this.sample.height - sampleGround!
       else if (next.distance === 0) ground = this.sample.height
@@ -96,7 +97,9 @@ export class Walker {
         this.world.scene.requestRender()
       }
     }
-    if (!this.sampling && now - this.lastSampleTime > 1000) {
+    // Landing already supplied a detailed height. Refine only after moving or
+    // when terrain is missing, rather than querying the same point while idle.
+    if (!this.sampling && now - this.lastSampleTime > 1000 && (distanceFromSample >= 1 || blocked)) {
       this.sampling = true
       this.lastSampleTime = now
       const generation = this.generation

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
@@ -224,7 +225,7 @@ func (a *API) createVisit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || len(in.Name) > 80 || in.Lon == nil || in.Lat == nil || !coords(*in.Lon, *in.Lat) {
+	if in.Name == "" || utf8.RuneCountInString(in.Name) > 80 || in.Lon == nil || in.Lat == nil || !coords(*in.Lon, *in.Lat) {
 		problem(w, 400, "A name and valid coordinates are required")
 		return
 	}
@@ -317,7 +318,7 @@ func (a *API) guess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Player = strings.TrimSpace(in.Player)
-	if in.Lon == nil || in.Lat == nil || !coords(*in.Lon, *in.Lat) || len(in.Player) > 32 {
+	if in.Lon == nil || in.Lat == nil || !coords(*in.Lon, *in.Lat) || utf8.RuneCountInString(in.Player) > 32 {
 		problem(w, 400, "Valid guess coordinates and a name up to 32 characters are required")
 		return
 	}

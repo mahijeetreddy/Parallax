@@ -32,3 +32,18 @@ test('Stop releases a stream granted after the user cancelled', async () => {
   assert.equal(tracker.active, false)
   assert.equal(video.srcObject, null)
 })
+
+test('an unfocused window cannot run vision or resume gesture walking', async () => {
+  const { tracker, messages } = setup(() => {})
+  const gestures = []
+  tracker.onGesture = gesture => gestures.push(gesture)
+  tracker.active = true
+  tracker.vision = { request() { assert.fail('vision ran while unfocused') }, close() {} }
+  globalThis.document = { hasFocus: () => false }
+  globalThis.requestAnimationFrame = () => 1
+  try {
+    await tracker.tick(100)
+    assert.deepEqual(gestures, ['none'])
+    assert.match(messages.at(-1), /paused/)
+  } finally { tracker.stop() }
+})

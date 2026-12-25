@@ -92,3 +92,10 @@ No paid services are enabled. Do not assume hosting free tiers remain available;
 - Added Cesium ion aerial imagery through the existing provider config. The existing token authorizes asset 2. Overview imagery stays beneath it as a fallback, including if its asynchronous load completes later; aerial failures now show an explicit message.
 - Build passes. OSM geometry remains simplified and is not photorealistic. No Google tiles, billing changes or paid services were enabled. Browser visual verification remains pending.
 
+## Reliability audit
+
+- User confirmed camera tracking works, then requested a broad bug/improvement pass.
+- Fixed startup deadlines and late-resource cleanup, challenge and journal response races, socket reconnect state, expired-round recovery, control focus, background vision commands, idle terrain requests and Unicode name limits.
+- Added persistent tracking preferences and `npm test`; updated setup documentation. See [audit findings and remaining checks](reliability-audit.md).
+- 37 frontend tests, nine Go tests, Go vet, production build, both asset checks and the live backend proxy check pass. The local Go server was restarted with these changes. Visual/device checks remain pending.
+

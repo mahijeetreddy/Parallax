@@ -26,7 +26,7 @@ WebSockets accept only same-origin browser requests. The first message must be `
 
 Visit distance is calculated server-side from accepted positions. Duration counts observed intervals, capped at five seconds after a gap; it is not a stopwatch for disconnected time. Position updates faster than 750 ms and jumps beyond a generous 10 m/s plus 5 m allowance are rejected. These are consistency checks, not anti-cheat protection. Visit coordinates track the last accepted position, so selecting a saved visit returns there.
 
-Challenges expire after 30 minutes and accept one guess. The server computes great-circle distance and `round(5000 * exp(-distanceMetres / 1500000))`. Scores and answers persist in SQLite; duplicate guesses return 409 without another leaderboard entry. Player names are limited to 32 bytes and rendered as text.
+Challenges expire after 30 minutes and accept one guess. The server computes great-circle distance and `round(5000 * exp(-distanceMetres / 1500000))`. Scores and answers persist in SQLite; duplicate guesses return 409 without another leaderboard entry. Player names are limited to 32 Unicode code points and visit names to 80, and rendered as text. The browser unlocks a new round when the server reports an expired, missing or already-answered challenge.
 
 ## Limits
 

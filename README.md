@@ -1,6 +1,6 @@
 ﻿# Parallax
 
-A head-tracked 3D world explorer. **Phase 4 is implemented; live browser/webcam acceptance is pending.** Explore a globe, land at eye level, look around with your head, and walk with hand gestures or WASD.
+A head-tracked 3D world explorer. **Phases 1–5 are implemented; the user has confirmed camera tracking works. Broader device and visual acceptance remains pending.** Explore a globe, land at eye level, look around with your head, and walk with hand gestures or WASD.
 
 ## Run locally
 
@@ -25,7 +25,7 @@ npm run dev
 
 Open http://localhost:5173. The world explorer still works without Go; saved visits, live updates and challenges require it. The API is at http://localhost:8080/health and is proxied by Vite. Set `PORT` in the server process environment to override its port; update the Vite proxy to match.
 
-Create a free [Cesium ion account](https://ion.cesium.com/) and a browser token with read access to World Terrain and Cesium OSM Buildings. Put it in `web/.env.local` as `VITE_CESIUM_ION_TOKEN=your_token`, then restart Vite. Never commit environment files. Vite variables are visible in the browser: use a scoped browser token with allowed URL restrictions, never an administrative credential.
+Create a [Cesium ion account](https://ion.cesium.com/) and a browser token with read access to World Terrain (asset 1), aerial imagery (asset 2) and Cesium OSM Buildings (asset 96188). Put it in `web/.env.local` as `VITE_CESIUM_ION_TOKEN=your_token`, then restart Vite. Never commit environment files. Vite variables are visible in the browser: use a scoped browser token with allowed URL restrictions, never an administrative credential.
 
 ## Target architecture
 
@@ -50,13 +50,13 @@ All imagery, terrain and tileset setup lives in `web/src/config/tiles.ts`. Its `
 - Landing samples the most detailed available terrain and flies to 2 metres above it, looking at the horizon. Failed sampling displays an error rather than guessing altitude.
 - At eye level, drag to look around. Use **Back to globe** to choose another location; this also cancels an in-progress landing.
 
-This is terrain plus OSM building geometry, not street-level photography. Natural Earth imagery is low resolution at street level. Arbitrary coordinates can fall inside buildings or over water; building collision avoidance is not implemented. Walking follows terrain; it does not collide with buildings or model stairs and bridges.
+This is aerial imagery, terrain and OSM building geometry, not street-level photography. Low-resolution Natural Earth imagery is used only as a startup/failure fallback. Arbitrary coordinates can fall inside buildings or over water; building collision avoidance is not implemented. Walking follows terrain; it does not collide with buildings or model stairs and bridges.
 
 See the [Phase 1 acceptance checklist](docs/phase-1-checklist.md) for browser verification.
 
 ## Head tracking
 
-After landing, click **Enable camera controls**, allow camera access, and look straight ahead while holding still for two seconds. The camera then follows head yaw and pitch. Use **Recalibrate centre** to make your current view the new centre. Sensitivity, dead zone and smoothing are adjustable under Tracking settings.
+After landing, click **Enable camera controls**, allow camera access, and look straight ahead while holding still for two seconds. The camera then follows head yaw and pitch. Use **Recalibrate centre** to make your current view the new centre. Sensitivity, dead zone and smoothing are adjustable under Tracking settings and remembered in this browser. Camera input pauses when another window has focus; hiding the tab releases the camera.
 
 The preview is mirrored; inference uses the original camera image. Head tracking rotates the camera; hand gestures control walking after calibration. Mouse look is available when tracking is off. Leaving ground view, hiding the browser tab, stopping tracking or leaving the page releases the camera. Face loss freezes the view; a missing face or interrupted video restarts incomplete calibration.
 
@@ -69,9 +69,7 @@ cd web
 npm run build
 node scripts/check-assets.mjs
 node scripts/check-assets.mjs http://localhost:5173
-node --test --test-isolation=none scripts/timeout.test.mjs
-node --test --test-isolation=none scripts/pose.test.mjs scripts/tracker.test.mjs
-node --test --test-isolation=none scripts/vision-client.test.mjs
+npm test
 cd ../server
 go test ./...
 go vet ./...
@@ -81,7 +79,7 @@ Cesium static assets are served and copied by Vite using the [official integrati
 
 The asset checks compare response bytes against the installed Cesium files. Checking only HTTP 200 is insufficient because Vite can return the HTML app for a missing asset. The copy plugin's `stripBase: 4` keeps the public layout at `/cesium/Assets`, `/cesium/Workers`, etc.
 
-See [phase progress](docs/progress.md). Deployment, demo recording and LinkedIn posting have not been performed.
+See [phase progress](docs/progress.md) and the [reliability audit](docs/reliability-audit.md). Deployment, demo recording and LinkedIn posting have not been performed.
 
 First-time visitors see a short controls guide. Reopen it with **How to explore**. After landing, **Enable camera controls** starts permission setup and two-second calibration. Face and hand indicators show detection state; scenery-loading feedback remains visible while tiles arrive. Camera controls are optional. See the [Phase 5 checklist](docs/phase-5-checklist.md) for the remaining manual demo checks.
 
