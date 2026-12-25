@@ -1,7 +1,7 @@
 ﻿import 'cesium/Build/Cesium/Widgets/widgets.css'
 import './style.css'
 import { Cartesian2, Cartesian3, Cartographic, Color, ImageryLayer, Math as CesiumMath, ScreenSpaceEventHandler, ScreenSpaceEventType, Viewer, sampleTerrainMostDetailed } from 'cesium'
-import { createOverviewImagery, createWorldSource } from './config/tiles'
+import { createOverviewImagery, createGroundImagery, createWorldSource } from './config/tiles'
 import { withTimeout } from './timeout'
 import { HeadTracker } from './tracking/head-tracker'
 import { Walker } from './movement/walker'
@@ -41,7 +41,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       <div class="fields"><label>Latitude<input id="latitude" type="number" step="any" min="-90" max="90" placeholder="48.8556" required></label><label>Longitude<input id="longitude" type="number" step="any" min="-180" max="180" placeholder="2.2985" required></label></div>
       <button id="land" class="primary" disabled>Explore this location <span aria-hidden="true">↗</span></button>
     </form>
-    <p class="note">Real terrain + OpenStreetMap buildings.<br>Land, then enable head tracking to look around.</p>
+    <p class="note">Aerial imagery + terrain + simplified buildings.<br>Building facades are not photographic.</p>
   </aside>
   <div class="top-right"><span class="badge" id="mode">GLOBE VIEW</span><button id="overview" disabled>Back to globe</button></div>
   <div class="reticle" aria-hidden="true" hidden>+</div>
@@ -89,6 +89,8 @@ let buildingsPending = 0
 let renderingFailed = false
 let flightTimer: ReturnType<typeof setTimeout> | undefined
 let streamingTimer: ReturnType<typeof setTimeout> | undefined
+let aerialLayer: ImageryLayer | undefined
+let imageryLoading = false
 const trackingToggle = document.querySelector<HTMLButtonElement>('#tracking-toggle')!
 const recalibrate = document.querySelector<HTMLButtonElement>('#recalibrate')!
 const preview = document.querySelector<HTMLVideoElement>('#camera-preview')!
@@ -333,7 +335,7 @@ async function start() {
         showError('The graphics engine stopped. Reload the explorer. If this repeats, try a browser with hardware acceleration enabled.', true)
       })
       void createOverviewImagery().then((provider) => {
-        if (!disposed) world.imageryLayers.add(new ImageryLayer(provider))
+        if (!disposed) world.imageryLayers.add(new ImageryLayer(provider), 0)
       }).catch(() => { /* A plain globe remains usable if bundled imagery fails. */ })
       handler = new ScreenSpaceEventHandler(viewer.canvas)
       handler.setInputAction((click: { position: Cartesian2 }) => {
@@ -365,6 +367,7 @@ async function start() {
     if (disposed || renderingFailed) { source.tileset.destroy(); return }
     viewer.terrainProvider = source.terrainProvider
     viewer.scene.primitives.add(source.tileset)
+    void loadGroundImagery()
     removeTilesProgress = source.tileset.loadProgress.addEventListener((pending: number, processing: number) => { buildingsPending = pending + processing; updateStreaming() })
     source.tileset.tileFailed.addEventListener(() => { showError('Some buildings could not load. You can keep exploring the terrain. Check your connection and try this location again later.') })
     ready = true
@@ -378,6 +381,28 @@ async function start() {
     showError('Check VITE_CESIUM_ION_TOKEN in web/.env.local and restart Vite after changing it. The token needs access to World Terrain and Cesium OSM Buildings. Also check your network and allowed URL restrictions. WebGL is required.', true)
   } finally {
     retryButton.disabled = false
+  }
+}
+
+async function loadGroundImagery() {
+  if (!viewer || aerialLayer || imageryLoading) return
+  imageryLoading = true
+  try {
+    const provider = await withTimeout(createGroundImagery(), 20_000)
+    if (disposed || renderingFailed) return
+    let reported = false
+    provider.errorEvent.addEventListener(() => {
+      if (reported || disposed) return
+      reported = true
+      showError('Some aerial images could not load. Check your connection. Terrain and buildings remain available.')
+    })
+    aerialLayer = new ImageryLayer(provider)
+    viewer.imageryLayers.add(aerialLayer)
+    viewer.scene.requestRender()
+  } catch {
+    if (!disposed && !renderingFailed) showError('Detailed aerial imagery is unavailable. The low-detail globe image is showing instead. Check your connection and Cesium imagery access, then reload to retry.')
+  } finally {
+    imageryLoading = false
   }
 }
 

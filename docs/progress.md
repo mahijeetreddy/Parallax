@@ -86,3 +86,9 @@ No paid services are enabled. Do not assume hosting free tiers remain available;
 - Explicitly import the local module loader and restore its default factory before each sequential face/hand task initialization. Each task still creates its own runtime in the background worker.
 - Regression test uses the installed loader to reproduce the consumed-global/cached-import sequence and verify restoration. Production build, six targeted tracking tests and live asset checks pass. Actual webcam startup remains to be confirmed on the user's device.
 
+## Scenery detail correction
+
+- User confirmed tracking works, but reported missing/cartoonish scenery. Code inspection found the bundled low-resolution Natural Earth overview was the only imagery layer, including at ground level.
+- Added Cesium ion aerial imagery through the existing provider config. The existing token authorizes asset 2. Overview imagery stays beneath it as a fallback, including if its asynchronous load completes later; aerial failures now show an explicit message.
+- Build passes. OSM geometry remains simplified and is not photorealistic. No Google tiles, billing changes or paid services were enabled. Browser visual verification remains pending.
+

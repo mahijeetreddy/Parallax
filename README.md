@@ -85,6 +85,8 @@ See [phase progress](docs/progress.md). Deployment, demo recording and LinkedIn 
 
 First-time visitors see a short controls guide. Reopen it with **How to explore**. After landing, **Enable camera controls** starts permission setup and two-second calibration. Face and hand indicators show detection state; scenery-loading feedback remains visible while tiles arrive. Camera controls are optional. See the [Phase 5 checklist](docs/phase-5-checklist.md) for the remaining manual demo checks.
 
+Ground imagery uses Cesium ion's aerial layer (asset 2), consuming the account's imagery allowance. The bundled Natural Earth image is a low-resolution startup/failure fallback. The token must allow asset 2 as well as terrain and buildings. OSM buildings have simplified geometry and colours, not photographic facades; aerial imagery does not change that. Google Photorealistic 3D Tiles has not been enabled.
+
 
 ## Walking and gestures
 
