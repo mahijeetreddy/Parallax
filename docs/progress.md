@@ -6,7 +6,7 @@ Follow one phase at a time and verify its acceptance gate before proceeding.
 - Phase 1: Implemented globe, coordinate/map picking, featured locations, sampled terrain landing, drag-to-look and return to globe. Build and asset access verified; browser acceptance remains pending.
 - Phase 2: Implemented Face Landmarker, continuous two-second calibration, head yaw/pitch, dead zone, time-based smoothing, sensitivity and webcam lifecycle handling. Real-webcam acceptance pending.
 - Phase 3: Implemented open-palm walking, fist stop, pointing steer, terrain following and WASD/mouse fallback. Build and 22 automated tests pass; live webcam acceptance is pending.
-- Phase 4: Featured places, visits, position WebSocket, geography challenge, SQLite scores, validation and rate limiting.
+- Phase 4: Implemented featured places, saved visits, authenticated position WebSocket, geography challenges, SQLite leaderboard, validation and rate limiting. Backend tests and live proxy checks pass; browser acceptance remains pending.
 - Phase 5: Onboarding, detection indicators, loading states, starting places, permission/low-light handling.
 - Phase 6: Check current hosting availability and pricing before deployment. Prepare README, demo instructions and LinkedIn draft. Account setup and a real webcam recording need the user.
 
@@ -61,4 +61,14 @@ No paid services are enabled. Do not assume hosting free tiers remain available;
 - Added per-frame cached terrain following and at-most-once-per-second detailed refinement; unknown ground blocks translation.
 - The user requested Phase 3 after the startup recovery update; the agent has not independently observed successful live head tracking.
 - Build, gesture/motion/lifecycle tests and local asset checks pass. Live street walking and webcam responsiveness remain pending; Phase 4 has not started.
+
+
+## Phase 4 implementation
+
+- Added SQLite storage, anonymous 30-day sessions, featured places, visits, authenticated position WebSockets, one-guess geography challenges and persistent leaderboard scores.
+- Added request/body/coordinate validation, ownership checks, per-IP/session rate limits, WebSocket origin checks, message/deadline/connection limits, and position jump rejection.
+- Added the Visits & challenges journal, automatic visit saving, saved-visit navigation, backend reconnect state, mystery-location navigation and globe-based guessing. World exploration remains available offline.
+- Go tests and vet pass. Tests exercise persistence, ownership, validation, scoring, replay rejection, authenticated position streaming and cross-origin rejection.
+- Live Vite proxy check passed for health, featured places, session creation, WebSocket authentication and saved visits. No webcam frames are sent.
+- Full browser interaction and real-webcam acceptance remain pending. Phase 5 has not started.
 

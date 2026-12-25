@@ -59,3 +59,19 @@ input { width: 100%; margin-top: 7px; padding: 10px; color: white; background: #
 @media (max-width: 700px) { .tracking-panel { top: 110px; right: 16px; width: 240px; } }
 @media (max-height: 760px) and (min-width: 701px) { aside { top: 76px; padding: 20px; } h1 { font-size: 32px; margin: 12px 0; } .intro { margin-bottom: 16px; } .places { margin-bottom: 16px; } .note { display: none; } }
 @media (max-width: 700px) { header { left: 18px; top: 20px; } .phase { display: none; } .top-right { right: 16px; top: 58px; } aside { left: 16px; top: 110px; width: 250px; max-height: calc(100dvh - 250px); padding: 18px; } h1 { font-size: 30px; margin: 12px 0; } .intro, .eyebrow, .note { display: none; } .places { margin: 10px 0 18px; } .status-card { left: 16px; bottom: 54px; max-width: calc(100% - 32px); padding: 12px; } #stream { display: none; } .on-ground aside { display: none; } #error { right: 16px; bottom: 140px; } }
+#open-journal { position: fixed; top: 24px; right: 28px; z-index: 3; border: 1px solid #c7efa650; border-radius: 7px; color: #d7efc9; background: #13242bf0; padding: 10px 15px; font-size: 12px; }
+#journal { width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 26px; color: #e7efeb; background: #142128; border: 1px solid #77938b; border-radius: 16px; }
+#journal::backdrop { background: #02090dbb; backdrop-filter: blur(4px); }
+.journal-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.journal-heading h2 { margin: 0; font-size: 24px; }
+#journal h3 { margin: 0 0 10px; font-size: 16px; color: #c7efa6; }
+#journal section { border-top: 1px solid #ffffff25; padding-top: 22px; margin-top: 22px; }
+#journal p { font-size: 12px; line-height: 1.7; color: #b4c6cc; }
+#journal button { border: 1px solid #b4ceaf60; border-radius: 6px; padding: 10px 12px; background: #203c36; color: #edf8e7; font-size: 12px; }
+#journal label { display: block; max-width: 260px; }
+#journal .journal-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+#journal .saved-visit { display: block; width: 100%; text-align: left; margin-top: 7px; }
+#leaderboard { padding-left: 20px; font-size: 12px; line-height: 2; }
+#journal .journal-note { font-size: 10px; margin-top: 25px; }
+.in-challenge #coordinates, .in-challenge .places, .in-challenge #location { visibility: hidden; }
+@media (max-width: 700px) { #open-journal { top: 15px; right: 16px; font-size: 10px; padding: 8px; } }

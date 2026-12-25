@@ -22,12 +22,21 @@ func routes() http.Handler {
 }
 
 func main() {
+	path := os.Getenv("DB_PATH")
+	if path == "" {
+		path = "parallax.db"
+	}
+	api, err := openAPI(path)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer api.close()
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 	server := &http.Server{
-		Addr: ":" + port, Handler: routes(),
+		Addr: ":" + port, Handler: api.routes(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
 	}

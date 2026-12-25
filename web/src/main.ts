@@ -5,8 +5,9 @@ import { createOverviewImagery, createWorldSource } from './config/tiles'
 import { withTimeout } from './timeout'
 import { HeadTracker } from './tracking/head-tracker'
 import { Walker } from './movement/walker'
+import { SessionHub } from './session'
 
-const places = [
+let places = [
   { name: 'San Francisco', detail: 'Embarcadero waterfront', lon: -122.3933, lat: 37.7955, heading: 315 },
   { name: 'Paris', detail: 'Champ de Mars', lon: 2.2985, lat: 48.8556, heading: 325 },
   { name: 'Grand Canyon', detail: 'Mather Point', lon: -112.1078, lat: 36.0617, heading: 0 },
@@ -14,7 +15,7 @@ const places = [
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <div id="world" aria-label="Interactive 3D globe"></div>
-  <header><a class="brand" href="/">P<span> / </span>PARALLAX</a><span class="phase">WORLD EXPLORER / 03</span></header>
+  <header><a class="brand" href="/">P<span> / </span>PARALLAX</a><span class="phase">WORLD EXPLORER / 04</span></header>
   <aside aria-labelledby="explore-title">
     <div class="eyebrow">A DIFFERENT POINT OF VIEW</div>
     <h1 id="explore-title">The world.<br><em>At eye level.</em></h1>
@@ -78,6 +79,21 @@ const preview = document.querySelector<HTMLVideoElement>('#camera-preview')!
 const progress = document.querySelector<HTMLProgressElement>('#calibration')!
 let baseHeading = 0
 let basePitch = 0
+const journal = new SessionHub({
+  canExplore: () => ready && !renderingFailed,
+  position: () => {
+    if (!viewer || mode !== 'ground' || document.hidden) return null
+    const point = viewer.camera.positionCartographic
+    return { lon: CesiumMath.toDegrees(point.longitude), lat: CesiumMath.toDegrees(point.latitude) }
+  },
+  land: (place) => { void land(place.lon, place.lat, place.heading, place.name) },
+  guessMode: () => { overview(); status.textContent = 'Click the globe to submit your guess' },
+  pause: () => { tracker.stop(); walker?.stop() },
+  challengeChanged: (active) => {
+    document.body.classList.toggle('in-challenge', active)
+    if (!active) status.textContent = 'Choose your next perspective'
+  },
+})
 const tracker = new HeadTracker(preview, (message, detected, calibration) => {
   document.querySelector('#tracking-status')!.textContent = message
   document.querySelector('.tracking-panel')!.classList.toggle('detected', detected)
@@ -116,7 +132,7 @@ for (const [id, key, suffix] of [
   })
 }
 const stopWhenHidden = () => { if (document.hidden) { tracker.stop(); walker?.stop() } }
-const stopOnExit = () => { tracker.stop(); walker?.stop() }
+const stopOnExit = () => { tracker.stop(); walker?.stop(); journal.endVisit() }
 document.addEventListener('visibilitychange', stopWhenHidden)
 window.addEventListener('pagehide', stopOnExit)
 
@@ -134,6 +150,7 @@ function controls(enabled: boolean) {
   document.querySelectorAll<HTMLButtonElement>('[data-place], #land').forEach((button) => { button.disabled = !enabled })
 }
 function setMode(next: typeof mode) {
+  if (mode === 'ground' && next !== 'ground') journal.endVisit()
   mode = next
   walker?.setEnabled(next === 'ground')
   document.querySelector<HTMLButtonElement>('#stop-walking')!.disabled = next !== 'ground'
@@ -200,6 +217,7 @@ async function land(lon: number, lat: number, heading = 0, name = 'Selected loca
         clearFlightTimer()
         setMode('ground')
         controls(true)
+        void journal.beginVisit(name, lon, lat)
         status.textContent = `${name} · 2 m above terrain`
         locationLabel.textContent = `${lat.toFixed(5)}°, ${lon.toFixed(5)}° · Drag to look around`
       },
@@ -247,7 +265,7 @@ async function start() {
       walker = new Walker(world, (angle) => { baseHeading += angle }, (message) => {
         document.querySelector('#walking-status')!.textContent = message
         const point = world.camera.positionCartographic
-        locationLabel.textContent = `${CesiumMath.toDegrees(point.latitude).toFixed(5)}°, ${CesiumMath.toDegrees(point.longitude).toFixed(5)}° · WASD to walk`
+        locationLabel.textContent = journal.activeChallenge ? 'Mystery location · reopen the journal to guess' : `${CesiumMath.toDegrees(point.latitude).toFixed(5)}°, ${CesiumMath.toDegrees(point.longitude).toFixed(5)}° · WASD to walk`
       })
       world.scene.renderError.addEventListener(() => {
         if (disposed || renderingFailed) return
@@ -276,6 +294,8 @@ async function start() {
         const position = ray && world.scene.globe.pick(ray, world.scene)
         if (!position) return
         const point = Cartographic.fromCartesian(position)
+        if (journal.pickingGuess) { void journal.submitGuess(CesiumMath.toDegrees(point.longitude), CesiumMath.toDegrees(point.latitude)); return }
+        if (journal.activeChallenge) { status.textContent = 'Reopen the journal to make your guess or exit the challenge'; return }
         void land(CesiumMath.toDegrees(point.longitude), CesiumMath.toDegrees(point.latitude))
       }, ScreenSpaceEventType.LEFT_CLICK)
       let dragging = false
@@ -313,11 +333,30 @@ async function start() {
   }
 }
 
-document.querySelectorAll<HTMLButtonElement>('[data-place]').forEach((button) => {
-  button.addEventListener('click', () => { const p = places[Number(button.dataset.place)]; void land(p.lon, p.lat, p.heading, p.name) })
+document.querySelector('.places')!.addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-place]')
+  if (!button || button.disabled || journal.activeChallenge) return
+  const p = places[Number(button.dataset.place)]
+  void land(p.lon, p.lat, p.heading, p.name)
 })
+void fetch('/api/places', { signal: AbortSignal.timeout(5000) }).then(async response => {
+  if (!response.ok) return
+  const featured = await response.json() as typeof places
+  if (!Array.isArray(featured) || !featured.length || disposed) return
+  places = featured
+  const container = document.querySelector('.places')!
+  container.replaceChildren()
+  for (const [index, place] of places.entries()) {
+    const button = document.createElement('button')
+    button.className = 'place'; button.dataset.place = String(index); button.disabled = !ready || mode === 'landing'
+    const label = document.createElement('span'), title = document.createElement('strong'), detail = document.createElement('small')
+    title.textContent = place.name; detail.textContent = place.detail
+    label.append(title, detail); button.append(label); container.append(button)
+  }
+}).catch(() => { /* Keep bundled featured places when offline. */ })
 document.querySelector('#coordinates')!.addEventListener('submit', (event) => {
   event.preventDefault()
+  if (journal.activeChallenge) return
   void land(longitude.valueAsNumber, latitude.valueAsNumber)
 })
 overviewButton.addEventListener('click', overview)
@@ -327,6 +366,7 @@ retryButton.addEventListener('click', () => {
 })
 if (import.meta.hot) import.meta.hot.dispose(() => {
   disposed = true
+  journal.dispose()
   tracker.stop()
   walker?.destroy()
   document.removeEventListener('visibilitychange', stopWhenHidden)

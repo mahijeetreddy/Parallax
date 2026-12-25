@@ -1,10 +1,10 @@
 ﻿# Parallax
 
-A head-tracked 3D world explorer. **Phase 3 is implemented; live webcam acceptance is pending.** Explore a globe, land at eye level, look around with your head, and walk with hand gestures or WASD.
+A head-tracked 3D world explorer. **Phase 4 is implemented; live browser/webcam acceptance is pending.** Explore a globe, land at eye level, look around with your head, and walk with hand gestures or WASD.
 
 ## Run locally
 
-Requirements: Node.js 22.12+ (or a newer supported release), npm, and Go 1.22+.
+Requirements: Node.js 22.12+ (or a newer supported release), npm, and Go 1.26+.
 
 In one terminal:
 
@@ -23,7 +23,7 @@ if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
 npm run dev
 ```
 
-Open http://localhost:5173. The world explorer works independently of Go for now. The API is at http://localhost:8080/health and is proxied by Vite. Set `PORT` in the server process environment to override its port; update the Vite proxy to match.
+Open http://localhost:5173. The world explorer still works without Go; saved visits, live updates and challenges require it. The API is at http://localhost:8080/health and is proxied by Vite. Set `PORT` in the server process environment to override its port; update the Vite proxy to match.
 
 Create a free [Cesium ion account](https://ion.cesium.com/) and a browser token with read access to World Terrain and Cesium OSM Buildings. Put it in `web/.env.local` as `VITE_CESIUM_ION_TOKEN=your_token`, then restart Vite. Never commit environment files. Vite variables are visible in the browser: use a scoped browser token with allowed URL restrictions, never an administrative credential.
 
@@ -39,7 +39,7 @@ flowchart LR
   Go --> SQLite
 ```
 
-Webcam frames stay in the browser. Go will manage featured places, visits, challenges and scores; SQLite and WebSockets arrive in Phase 4.
+Webcam frames stay in the browser. Go manages featured places, anonymous sessions, visits, challenges and scores, using SQLite and authenticated WebSockets.
 
 All imagery, terrain and tileset setup lives in `web/src/config/tiles.ts`. Its `createWorldSource()` returns terrain and buildings; `createOverviewImagery()` supplies bundled Natural Earth imagery without a separate service. A future Google Photorealistic 3D Tiles switch belongs there and requires approval before enabling billing. Cesium's attribution remains visible.
 
@@ -96,3 +96,10 @@ See [phase progress](docs/progress.md). Deployment, demo recording and LinkedIn 
 The hand and face models share a local background worker and webcam stream. No video leaves the browser. On a slow device, camera controls may be less responsive; WASD remains available.
 
 Run movement checks with `node --test --test-isolation=none scripts/movement.test.mjs scripts/walker.test.mjs`. See [Phase 3 acceptance](docs/phase-3-checklist.md).
+
+
+## Visits and challenges
+
+Open **Visits & challenges** to view your saved visits, return to one, start a mystery-location challenge, or view the leaderboard. Visits save automatically after landing when connected. Guess by choosing a point on the globe; the server calculates distance and score. The journal pauses camera controls while open.
+
+Go stores data in `server/parallax.db` by default. Keep that file between restarts. Anonymous sessions last 30 days and belong to this browser's local storage. This is a casual geography demo: developer tools can reveal the location coordinates. See [backend endpoints and limits](docs/backend.md) and the [Phase 4 checklist](docs/phase-4-checklist.md).
