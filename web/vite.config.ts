@@ -4,11 +4,11 @@ import { viteStaticCopy } from 'vite-plugin-static-copy'
 export default defineConfig({
   define: { CESIUM_BASE_URL: JSON.stringify('/cesium') },
   plugins: [viteStaticCopy({
-    targets: ['Workers', 'ThirdParty', 'Assets', 'Widgets'].map((directory) => ({
+    targets: [...['Workers', 'ThirdParty', 'Assets', 'Widgets'].map((directory) => ({
       src: `node_modules/cesium/Build/Cesium/${directory}`, dest: 'cesium',
       // v4 preserves source directories: remove node_modules/cesium/Build/Cesium.
       rename: { stripBase: 4 },
-    })),
+    })), { src: 'node_modules/@mediapipe/tasks-vision/wasm', dest: 'vision', rename: { stripBase: 3 } }],
   })],
   server: {
     host: '127.0.0.1', port: 5173, strictPort: true,

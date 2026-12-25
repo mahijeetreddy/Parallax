@@ -3,6 +3,7 @@ import './style.css'
 import { Cartesian2, Cartesian3, Cartographic, Color, ImageryLayer, Math as CesiumMath, ScreenSpaceEventHandler, ScreenSpaceEventType, Viewer, sampleTerrainMostDetailed } from 'cesium'
 import { createOverviewImagery, createWorldSource } from './config/tiles'
 import { withTimeout } from './timeout'
+import { HeadTracker } from './tracking/head-tracker'
 
 const places = [
   { name: 'San Francisco', detail: 'Embarcadero waterfront', lon: -122.3933, lat: 37.7955, heading: 315 },
@@ -12,7 +13,7 @@ const places = [
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <div id="world" aria-label="Interactive 3D globe"></div>
-  <header><a class="brand" href="/">P<span> / </span>PARALLAX</a><span class="phase">WORLD EXPLORER / 01</span></header>
+  <header><a class="brand" href="/">P<span> / </span>PARALLAX</a><span class="phase">WORLD EXPLORER / 02</span></header>
   <aside aria-labelledby="explore-title">
     <div class="eyebrow">A DIFFERENT POINT OF VIEW</div>
     <h1 id="explore-title">The world.<br><em>At eye level.</em></h1>
@@ -24,10 +25,24 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       <div class="fields"><label>Latitude<input id="latitude" type="number" step="any" min="-90" max="90" placeholder="48.8556" required></label><label>Longitude<input id="longitude" type="number" step="any" min="-180" max="180" placeholder="2.2985" required></label></div>
       <button id="land" class="primary" disabled>Explore this location <span aria-hidden="true">↗</span></button>
     </form>
-    <p class="note">Real terrain + OpenStreetMap buildings.<br>Head tracking arrives in the next phase.</p>
+    <p class="note">Real terrain + OpenStreetMap buildings.<br>Land, then enable head tracking to look around.</p>
   </aside>
   <div class="top-right"><span class="badge" id="mode">GLOBE VIEW</span><button id="overview" disabled>Back to globe</button></div>
   <div class="reticle" aria-hidden="true" hidden>+</div>
+  <section class="tracking-panel" aria-label="Head tracking controls">
+    <div class="section-label">YOUR HEAD IS THE CONTROLLER</div>
+    <p id="tracking-status" role="status">Camera off · land at a location to use head tracking.</p>
+    <video id="camera-preview" muted playsinline aria-label="Mirrored webcam preview" hidden></video>
+    <progress id="calibration" max="1" value="0" aria-label="Calibration progress" hidden></progress>
+    <button id="tracking-toggle" class="primary" disabled>Enable head tracking</button>
+    <button id="recalibrate" hidden>Recalibrate centre</button>
+    <details><summary>Tracking settings</summary>
+      <label>Sensitivity <output id="sensitivity-value">2×</output><input id="sensitivity" type="range" min="0.5" max="4" step="0.1" value="2"></label>
+      <label>Dead zone <output id="deadzone-value">2°</output><input id="deadzone" type="range" min="0" max="6" step="0.5" value="2"></label>
+      <label>Smoothing <output id="smoothing-value">140 ms</output><input id="smoothing" type="range" min="40" max="400" step="20" value="140"></label>
+    </details>
+    <p class="privacy">Video stays on your device. No recording or audio.</p>
+  </section>
   <section class="status-card" aria-label="Explorer status"><span class="status-dot"></span><div><p id="status" role="status">Connecting to the world…</p><p id="location">Drag to orbit · Scroll to zoom · Click to land</p></div><span id="stream" hidden>STREAMING</span></section>
   <div id="error" role="alert" hidden><strong>We couldn’t complete that request.</strong><p id="error-message"></p><button id="retry">Retry connection</button></div>
 `
@@ -51,6 +66,48 @@ let terrainPending = 0
 let buildingsPending = 0
 let renderingFailed = false
 let flightTimer: ReturnType<typeof setTimeout> | undefined
+const trackingToggle = document.querySelector<HTMLButtonElement>('#tracking-toggle')!
+const recalibrate = document.querySelector<HTMLButtonElement>('#recalibrate')!
+const preview = document.querySelector<HTMLVideoElement>('#camera-preview')!
+const progress = document.querySelector<HTMLProgressElement>('#calibration')!
+let baseHeading = 0
+let basePitch = 0
+const tracker = new HeadTracker(preview, (message, detected, calibration) => {
+  document.querySelector('#tracking-status')!.textContent = message
+  document.querySelector('.tracking-panel')!.classList.toggle('detected', detected)
+  trackingToggle.textContent = tracker.active ? 'Stop head tracking' : 'Enable head tracking'
+  trackingToggle.disabled = mode !== 'ground' || renderingFailed
+  preview.hidden = !tracker.active
+  recalibrate.hidden = !tracker.active
+  progress.hidden = !tracker.active || calibration === 1
+  progress.value = calibration
+}, (offset, calibratedNow) => {
+  if (!viewer || mode !== 'ground' || renderingFailed) return
+  if (calibratedNow) { baseHeading = viewer.camera.heading; basePitch = viewer.camera.pitch }
+  viewer.camera.setView({ orientation: {
+    heading: baseHeading + offset.yaw,
+    pitch: CesiumMath.clamp(basePitch + offset.pitch, -1.45, 1.45), roll: 0,
+  } })
+  viewer.scene.requestRender()
+})
+trackingToggle.addEventListener('click', () => {
+  if (tracker.active) tracker.stop()
+  else if (mode === 'ground') void tracker.start()
+})
+recalibrate.addEventListener('click', () => tracker.calibrate())
+for (const [id, key, suffix] of [
+  ['sensitivity', 'sensitivity', '×'], ['deadzone', 'deadZoneDegrees', '°'], ['smoothing', 'smoothingMs', ' ms'],
+] as const) {
+  document.querySelector<HTMLInputElement>(`#${id}`)!.addEventListener('input', (event) => {
+    const value = (event.target as HTMLInputElement).valueAsNumber
+    tracker.filter[key] = value
+    document.querySelector(`#${id}-value`)!.textContent = `${value}${suffix}`
+  })
+}
+const stopWhenHidden = () => { if (document.hidden) tracker.stop() }
+const stopOnExit = () => tracker.stop()
+document.addEventListener('visibilitychange', stopWhenHidden)
+window.addEventListener('pagehide', stopOnExit)
 
 function clearFlightTimer() {
   clearTimeout(flightTimer)
@@ -67,6 +124,8 @@ function controls(enabled: boolean) {
 }
 function setMode(next: typeof mode) {
   mode = next
+  if (next !== 'ground' && tracker.active) tracker.stop()
+  trackingToggle.disabled = next !== 'ground' || renderingFailed
   document.querySelector('#mode')!.textContent = next === 'globe' ? 'GLOBE VIEW' : next === 'landing' ? 'IN TRANSIT' : 'AT EYE LEVEL'
   document.querySelector<HTMLElement>('.reticle')!.hidden = next !== 'ground'
   document.body.classList.toggle('on-ground', next === 'ground')
@@ -199,11 +258,11 @@ async function start() {
         void land(CesiumMath.toDegrees(point.longitude), CesiumMath.toDegrees(point.latitude))
       }, ScreenSpaceEventType.LEFT_CLICK)
       let dragging = false
-      handler.setInputAction(() => { dragging = mode === 'ground' }, ScreenSpaceEventType.LEFT_DOWN)
+      handler.setInputAction(() => { dragging = mode === 'ground' && !tracker.active }, ScreenSpaceEventType.LEFT_DOWN)
       handler.setInputAction(() => { dragging = false }, ScreenSpaceEventType.LEFT_UP)
       world.canvas.addEventListener('pointerleave', () => { dragging = false })
       handler.setInputAction((movement: { startPosition: Cartesian2; endPosition: Cartesian2 }) => {
-        if (!dragging || mode !== 'ground') return
+        if (!dragging || mode !== 'ground' || tracker.active) return
         const dx = movement.endPosition.x - movement.startPosition.x
         const dy = movement.endPosition.y - movement.startPosition.y
         world.camera.setView({ orientation: {
@@ -247,6 +306,9 @@ retryButton.addEventListener('click', () => {
 })
 if (import.meta.hot) import.meta.hot.dispose(() => {
   disposed = true
+  tracker.stop()
+  document.removeEventListener('visibilitychange', stopWhenHidden)
+  window.removeEventListener('pagehide', stopOnExit)
   revision++
   clearFlightTimer()
   removeProgress?.()

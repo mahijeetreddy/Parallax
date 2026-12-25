@@ -4,7 +4,7 @@ Follow one phase at a time and verify its acceptance gate before proceeding.
 
 - Phase 0: TypeScript/Vite scaffold, Cesium and MediaPipe dependencies, provider configuration boundary, Go health endpoint, environment examples, setup screen.
 - Phase 1: Implemented globe, coordinate/map picking, featured locations, sampled terrain landing, drag-to-look and return to globe. Build and asset access verified; browser acceptance remains pending.
-- Phase 2: Face landmarks, two-second calibration, head yaw/pitch, dead zone, smoothing, sensitivity. Verify with a webcam.
+- Phase 2: Implemented Face Landmarker, continuous two-second calibration, head yaw/pitch, dead zone, time-based smoothing, sensitivity and webcam lifecycle handling. Real-webcam acceptance pending.
 - Phase 3: Held open-palm walking, fist stop, pointing steer; terrain following; WASD/mouse fallback. Verify with a webcam. Shoulder leaning needs a pose model beyond the planned face/hand models.
 - Phase 4: Featured places, visits, position WebSocket, geography challenge, SQLite scores, validation and rate limiting.
 - Phase 5: Onboarding, detection indicators, loading states, starting places, permission/low-light handling.
@@ -28,7 +28,7 @@ No paid services are enabled. Do not assume hosting free tiers remain available;
 - Authenticated endpoint checks: World Terrain (asset 1) and OSM Buildings (asset 96188) both accessible.
 - Running frontend returned HTTP 200.
 - Build reports a large Cesium JavaScript bundle (about 1.12 MB compressed); performance has not been measured in a browser.
-- Browser access host remains unavailable. Do not mark the click-to-land acceptance gate complete until the [manual checklist](phase-1-checklist.md) passes. Phase 2 has not started.
+- Browser access host remains unavailable. The user requested proceeding to Phase 2 after the rendering fix; full Phase 1 manual verification was not independently observed.
 
 ## Phase 1 image-decoding fix
 
@@ -37,3 +37,11 @@ No paid services are enabled. Do not assume hosting free tiers remain available;
 - Corrected the copy target with `rename.stripBase: 4`. Verified representative terrain imagery, skybox, moon texture and worker bytes against originals in both production output and the running dev server.
 - Added a terrain timeout, flight watchdog, and render-error UI that invalidates pending landings and offers reload.
 - Added asset regression checks and timeout tests. Visual landing verification still requires a browser.
+
+## Phase 2 verification
+
+- Production build and TypeScript checks pass.
+- Pose tests cover matrix extraction, angle wrapping, calibration timing, interruptions, movement, dead zone, smoothing and recalibration.
+- Tracker lifecycle tests cover permission denial and stopping a late-granted camera stream.
+- Served MediaPipe WASM/loader and face-model bytes match local originals; Cesium asset checks still pass.
+- A real webcam test remains necessary for direction, responsiveness, lighting, CPU performance and camera-permission UI. Phase 3 is not started.

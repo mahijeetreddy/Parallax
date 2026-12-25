@@ -1,6 +1,6 @@
 # Parallax
 
-A head-tracked 3D world explorer. **Phase 1 is implemented; visual acceptance is pending.** Explore a globe, pick a location, and fly to eye level. Head tracking and gesture walking arrive in later phases.
+A head-tracked 3D world explorer. **Phase 2 is implemented; real-webcam acceptance is pending.** Explore a globe, pick a location, fly to eye level, and enable head tracking. Gesture walking arrives in Phase 3.
 
 ## Run locally
 
@@ -54,6 +54,14 @@ This is terrain plus OSM building geometry, not street-level photography. Natura
 
 See the [Phase 1 acceptance checklist](docs/phase-1-checklist.md) for browser verification.
 
+## Head tracking
+
+After landing, click **Enable head tracking**, allow camera access, and look straight ahead while holding still for two seconds. The camera then follows head yaw and pitch. Use **Recalibrate centre** to make your current view the new centre. Sensitivity, dead zone and smoothing are adjustable under Tracking settings.
+
+The preview is mirrored; inference uses the original camera image. Tracking only rotates the camera; it does not move your position. Mouse look is available when tracking is off. Leaving ground view, hiding the browser tab, stopping tracking or leaving the page releases the camera. Face loss freezes the view; a missing face or interrupted video restarts incomplete calibration.
+
+MediaPipe runs locally, with no recording, microphone access, frame uploads, or backend vision processing. The model is bundled under `web/public/models`; matching WASM files are copied from the installed MediaPipe package. Camera access needs localhost or HTTPS. Inference runs synchronously at up to 20 FPS on the CPU; performance and head-turn direction still need validation on your webcam/device. See the [Phase 2 checklist](docs/phase-2-checklist.md).
+
 ## Checks
 
 ```powershell
@@ -62,6 +70,7 @@ npm run build
 node scripts/check-assets.mjs
 node scripts/check-assets.mjs http://localhost:5173
 node --test --test-isolation=none scripts/timeout.test.mjs
+node --test --test-isolation=none scripts/pose.test.mjs scripts/tracker.test.mjs
 cd ../server
 go test ./...
 go vet ./...

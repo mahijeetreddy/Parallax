@@ -40,5 +40,19 @@ input { width: 100%; margin-top: 7px; padding: 10px; color: white; background: #
 .reticle { position: fixed; inset: 50% auto auto 50%; transform: translate(-50%, -50%); color: #fffc; font-size: 20px; font-weight: 200; pointer-events: none; }
 .cesium-viewer-bottom { max-width: 100%; }
 .on-ground aside { opacity: .92; }
+.tracking-panel { position: fixed; right: 28px; top: 140px; width: 270px; max-height: calc(100dvh - 260px); overflow: auto; padding: 20px; border: 1px solid #ffffff25; border-radius: 12px; background: #111e25ed; }
+#tracking-status { font-size: 12px; line-height: 1.6; min-height: 38px; color: #c5d0d3; }
+.tracking-panel.detected { border-color: #bfe89e80; }
+#camera-preview { width: 100%; max-height: 135px; object-fit: cover; border-radius: 6px; transform: scaleX(-1); background: #08151b; }
+#calibration { width: 100%; height: 6px; accent-color: #c7efa6; }
+#recalibrate { margin-top: 10px; width: 100%; padding: 9px; background: transparent; color: #c7efa6; border: 1px solid #c7efa655; border-radius: 5px; font-size: 12px; }
+.tracking-panel details { margin-top: 16px; font-size: 12px; }
+.tracking-panel summary { cursor: pointer; color: #b8c7cb; }
+.tracking-panel label { display: block; margin-top: 12px; }
+.tracking-panel output { float: right; color: #c7efa6; }
+.tracking-panel input { padding: 0; accent-color: #c7efa6; }
+.privacy { font-size: 10px; color: #a4b8bf; line-height: 1.6; margin: 14px 0 0; }
+@media (max-width: 1000px) { body:not(.on-ground) .tracking-panel { display: none; } .on-ground aside { display: none; } }
+@media (max-width: 700px) { .tracking-panel { top: 110px; right: 16px; width: 240px; } }
 @media (max-height: 760px) and (min-width: 701px) { aside { top: 76px; padding: 20px; } h1 { font-size: 32px; margin: 12px 0; } .intro { margin-bottom: 16px; } .places { margin-bottom: 16px; } .note { display: none; } }
 @media (max-width: 700px) { header { left: 18px; top: 20px; } .phase { display: none; } .top-right { right: 16px; top: 58px; } aside { left: 16px; top: 110px; width: 250px; max-height: calc(100dvh - 250px); padding: 18px; } h1 { font-size: 30px; margin: 12px 0; } .intro, .eyebrow, .note { display: none; } .places { margin: 10px 0 18px; } .status-card { left: 16px; bottom: 54px; max-width: calc(100% - 32px); padding: 12px; } #stream { display: none; } .on-ground aside { display: none; } #error { right: 16px; bottom: 140px; } }
