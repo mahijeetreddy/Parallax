@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [viteStaticCopy({
     targets: ['Workers', 'ThirdParty', 'Assets', 'Widgets'].map((directory) => ({
       src: `node_modules/cesium/Build/Cesium/${directory}`, dest: 'cesium',
+      // v4 preserves source directories: remove node_modules/cesium/Build/Cesium.
+      rename: { stripBase: 4 },
     })),
   })],
   server: {

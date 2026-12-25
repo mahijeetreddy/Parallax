@@ -59,11 +59,16 @@ See the [Phase 1 acceptance checklist](docs/phase-1-checklist.md) for browser ve
 ```powershell
 cd web
 npm run build
+node scripts/check-assets.mjs
+node scripts/check-assets.mjs http://localhost:5173
+node --test --test-isolation=none scripts/timeout.test.mjs
 cd ../server
 go test ./...
 go vet ./...
 ```
 
 Cesium static assets are served and copied by Vite using the [official integration approach](https://cesium.com/blog/2024/02/13/configuring-vite-or-webpack-for-cesiumjs/).
+
+The asset checks compare response bytes against the installed Cesium files. Checking only HTTP 200 is insufficient because Vite can return the HTML app for a missing asset. The copy plugin's `stripBase: 4` keeps the public layout at `/cesium/Assets`, `/cesium/Workers`, etc.
 
 See [phase progress](docs/progress.md). Deployment, demo recording and LinkedIn posting have not been performed.

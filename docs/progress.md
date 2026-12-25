@@ -29,3 +29,11 @@ No paid services are enabled. Do not assume hosting free tiers remain available;
 - Running frontend returned HTTP 200.
 - Build reports a large Cesium JavaScript bundle (about 1.12 MB compressed); performance has not been measured in a browser.
 - Browser access host remains unavailable. Do not mark the click-to-land acceptance gate complete until the [manual checklist](phase-1-checklist.md) passes. Phase 2 has not started.
+
+## Phase 1 image-decoding fix
+
+- User reported rendering stopping with an image decode error and landing stuck loading.
+- Reproduced at the HTTP layer: texture URLs returned `text/html` (the SPA fallback). Static-copy v4 preserved `node_modules/cesium/Build/Cesium` in output paths.
+- Corrected the copy target with `rename.stripBase: 4`. Verified representative terrain imagery, skybox, moon texture and worker bytes against originals in both production output and the running dev server.
+- Added a terrain timeout, flight watchdog, and render-error UI that invalidates pending landings and offers reload.
+- Added asset regression checks and timeout tests. Visual landing verification still requires a browser.

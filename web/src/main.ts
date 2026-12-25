@@ -2,6 +2,7 @@
 import './style.css'
 import { Cartesian2, Cartesian3, Cartographic, Color, ImageryLayer, Math as CesiumMath, ScreenSpaceEventHandler, ScreenSpaceEventType, Viewer, sampleTerrainMostDetailed } from 'cesium'
 import { createOverviewImagery, createWorldSource } from './config/tiles'
+import { withTimeout } from './timeout'
 
 const places = [
   { name: 'San Francisco', detail: 'Embarcadero waterfront', lon: -122.3933, lat: 37.7955, heading: 315 },
@@ -48,6 +49,13 @@ let removeProgress: (() => void) | undefined
 let removeTilesProgress: (() => void) | undefined
 let terrainPending = 0
 let buildingsPending = 0
+let renderingFailed = false
+let flightTimer: ReturnType<typeof setTimeout> | undefined
+
+function clearFlightTimer() {
+  clearTimeout(flightTimer)
+  flightTimer = undefined
+}
 
 function showError(message: string, reconnect = false) {
   document.querySelector('#error-message')!.textContent = message
@@ -70,6 +78,7 @@ function updateStreaming() {
 function overview() {
   if (!viewer || !ready) return
   revision++
+  clearFlightTimer()
   viewer.camera.cancelFlight()
   setMode('globe')
   controls(true)
@@ -85,6 +94,7 @@ async function land(lon: number, lat: number, heading = 0, name = 'Selected loca
     return
   }
   const current = ++revision
+  clearFlightTimer()
   const world = viewer
   world.camera.cancelFlight()
   setMode('landing')
@@ -95,16 +105,26 @@ async function land(lon: number, lat: number, heading = 0, name = 'Selected loca
   longitude.value = lon.toFixed(5)
   locationLabel.textContent = `${lat.toFixed(5)}°, ${lon.toFixed(5)}°`
   try {
-    const [point] = await sampleTerrainMostDetailed(world.terrainProvider, [Cartographic.fromDegrees(lon, lat)], true)
+    const [point] = await withTimeout(sampleTerrainMostDetailed(world.terrainProvider, [Cartographic.fromDegrees(lon, lat)], true), 20_000)
     if (disposed || current !== revision) return
     if (!Number.isFinite(point.height)) throw new Error('No terrain height')
     status.textContent = `Arriving at ${name}…`
+    flightTimer = setTimeout(() => {
+      if (disposed || current !== revision) return
+      revision++
+      world.camera.cancelFlight()
+      setMode('globe')
+      controls(true)
+      status.textContent = 'Landing interrupted'
+      showError('The flight did not finish. Return to the globe and try again.')
+    }, 12_000)
     world.camera.flyTo({
       destination: Cartesian3.fromDegrees(lon, lat, point.height + 2),
       orientation: { heading: CesiumMath.toRadians(heading), pitch: 0, roll: 0 },
       duration: 3,
       complete: () => {
         if (disposed || current !== revision) return
+        clearFlightTimer()
         setMode('ground')
         controls(true)
         status.textContent = `${name} · 2 m above terrain`
@@ -112,6 +132,7 @@ async function land(lon: number, lat: number, heading = 0, name = 'Selected loca
       },
       cancel: () => {
         if (disposed || current !== revision) return
+        clearFlightTimer()
         setMode('globe')
         controls(true)
         status.textContent = 'Flight cancelled. Choose another location.'
@@ -119,10 +140,11 @@ async function land(lon: number, lat: number, heading = 0, name = 'Selected loca
     })
   } catch {
     if (disposed || current !== revision) return
+    clearFlightTimer()
     setMode('globe')
     controls(true)
     status.textContent = 'Could not determine ground height'
-    showError('Terrain could not be loaded here. Check your connection and try another point. No approximate landing was used.')
+    showError('Terrain could not be loaded within 20 seconds or the request failed. Check your connection and try another point. No approximate landing was used.')
   }
 }
 
@@ -140,12 +162,30 @@ async function start() {
         sceneModePicker: false, navigationHelpButton: false, animation: false,
         timeline: false, fullscreenButton: false, selectionIndicator: false,
         infoBox: false, scene3DOnly: true, requestRenderMode: true,
+        showRenderLoopErrors: false,
       })
       viewer.scene.globe.baseColor = Color.fromCssColorString('#345967')
       viewer.scene.globe.depthTestAgainstTerrain = true
       viewer.camera.setView({ destination: Cartesian3.fromDegrees(10, 25, 20_000_000) })
       viewer.cesiumWidget.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK)
       const world = viewer
+      world.scene.renderError.addEventListener(() => {
+        if (disposed || renderingFailed) return
+        renderingFailed = true
+        ready = false
+        revision++
+        clearFlightTimer()
+        world.camera.cancelFlight()
+        setMode('globe')
+        controls(false)
+        overviewButton.disabled = true
+        terrainPending = buildingsPending = 0
+        updateStreaming()
+        status.textContent = 'Rendering stopped'
+        retryButton.textContent = 'Reload explorer'
+        retryButton.disabled = false
+        showError('A graphics resource could not be rendered. Reload the explorer to restart it. If this repeats, check that Cesium assets are served correctly and WebGL is available.', true)
+      })
       void createOverviewImagery().then((provider) => {
         if (!disposed) world.imageryLayers.add(new ImageryLayer(provider))
       }).catch(() => { /* A plain globe remains usable if bundled imagery fails. */ })
@@ -174,7 +214,7 @@ async function start() {
       removeProgress = viewer.scene.globe.tileLoadProgressEvent.addEventListener((pending: number) => { terrainPending = pending; updateStreaming() })
     }
     const source = await createWorldSource()
-    if (disposed) { source.tileset.destroy(); return }
+    if (disposed || renderingFailed) { source.tileset.destroy(); return }
     viewer.terrainProvider = source.terrainProvider
     viewer.scene.primitives.add(source.tileset)
     removeTilesProgress = source.tileset.loadProgress.addEventListener((pending: number, processing: number) => { buildingsPending = pending + processing; updateStreaming() })
@@ -185,7 +225,7 @@ async function start() {
     status.textContent = 'Choose your first perspective'
     viewer.scene.requestRender()
   } catch {
-    if (disposed) return
+    if (disposed || renderingFailed) return
     status.textContent = 'World connection unavailable'
     showError('Check VITE_CESIUM_ION_TOKEN in web/.env.local and restart Vite after changing it. The token needs access to World Terrain and Cesium OSM Buildings. Also check your network and allowed URL restrictions. WebGL is required.', true)
   } finally {
@@ -201,10 +241,14 @@ document.querySelector('#coordinates')!.addEventListener('submit', (event) => {
   void land(longitude.valueAsNumber, latitude.valueAsNumber)
 })
 overviewButton.addEventListener('click', overview)
-retryButton.addEventListener('click', () => { void start() })
+retryButton.addEventListener('click', () => {
+  if (renderingFailed) window.location.reload()
+  else void start()
+})
 if (import.meta.hot) import.meta.hot.dispose(() => {
   disposed = true
   revision++
+  clearFlightTimer()
   removeProgress?.()
   removeTilesProgress?.()
   handler?.destroy()
