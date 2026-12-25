@@ -1,44 +1,213 @@
+﻿import 'cesium/Build/Cesium/Widgets/widgets.css'
 import './style.css'
+import { Cartesian2, Cartesian3, Cartographic, Color, ImageryLayer, Math as CesiumMath, ScreenSpaceEventHandler, ScreenSpaceEventType, Viewer, sampleTerrainMostDetailed } from 'cesium'
+import { createOverviewImagery, createWorldSource } from './config/tiles'
+
+const places = [
+  { name: 'San Francisco', detail: 'Embarcadero waterfront', lon: -122.3933, lat: 37.7955, heading: 315 },
+  { name: 'Paris', detail: 'Champ de Mars', lon: 2.2985, lat: 48.8556, heading: 325 },
+  { name: 'Grand Canyon', detail: 'Mather Point', lon: -112.1078, lat: 36.0617, heading: 0 },
+]
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-  <main>
-    <div class="eyebrow">PARALLAX / WORLD EXPLORER</div>
-    <h1>A new perspective.<br><span>Powered by you.</span></h1>
-    <p class="intro">Explore a 3D world with a turn of your head. Your browser handles the vision. Your webcam stays yours.</p>
-    <section aria-labelledby="setup-title">
-      <div class="section-label">PHASE 00</div>
-      <h2 id="setup-title">Getting ready to explore</h2>
-      <dl>
-        <div><dt>TypeScript frontend</dt><dd class="ready">Ready</dd></div>
-        <div><dt>Go backend</dt><dd id="health" role="status">Checking...</dd></div>
-        <div><dt>Cesium browser token</dt><dd id="token"></dd></div>
-      </dl>
-      <button id="retry" type="button">Check connection again &nearr;</button>
-      <p class="hint">Next: connect Cesium ion, then render terrain and buildings.</p>
-    </section>
-    <footer>HEAD TRACKING / GESTURE WALKING / REAL PLACES</footer>
-  </main>
+  <div id="world" aria-label="Interactive 3D globe"></div>
+  <header><a class="brand" href="/">P<span> / </span>PARALLAX</a><span class="phase">WORLD EXPLORER / 01</span></header>
+  <aside aria-labelledby="explore-title">
+    <div class="eyebrow">A DIFFERENT POINT OF VIEW</div>
+    <h1 id="explore-title">The world.<br><em>At eye level.</em></h1>
+    <p class="intro">Pick a point on the globe.<br>See what it looks like from the ground.</p>
+    <div class="section-label">START SOMEWHERE EXTRAORDINARY</div>
+    <div class="places">${places.map((p, i) => `<button class="place" data-place="${i}" disabled><span><strong>${p.name}</strong><small>${p.detail}</small></span><span aria-hidden="true">↗</span></button>`).join('')}</div>
+    <form id="coordinates">
+      <div class="section-label">OR ENTER COORDINATES</div>
+      <div class="fields"><label>Latitude<input id="latitude" type="number" step="any" min="-90" max="90" placeholder="48.8556" required></label><label>Longitude<input id="longitude" type="number" step="any" min="-180" max="180" placeholder="2.2985" required></label></div>
+      <button id="land" class="primary" disabled>Explore this location <span aria-hidden="true">↗</span></button>
+    </form>
+    <p class="note">Real terrain + OpenStreetMap buildings.<br>Head tracking arrives in the next phase.</p>
+  </aside>
+  <div class="top-right"><span class="badge" id="mode">GLOBE VIEW</span><button id="overview" disabled>Back to globe</button></div>
+  <div class="reticle" aria-hidden="true" hidden>+</div>
+  <section class="status-card" aria-label="Explorer status"><span class="status-dot"></span><div><p id="status" role="status">Connecting to the world…</p><p id="location">Drag to orbit · Scroll to zoom · Click to land</p></div><span id="stream" hidden>STREAMING</span></section>
+  <div id="error" role="alert" hidden><strong>We couldn’t complete that request.</strong><p id="error-message"></p><button id="retry">Retry connection</button></div>
 `
-const token = document.querySelector<HTMLElement>('#token')!
-const configured = Boolean(import.meta.env.VITE_CESIUM_ION_TOKEN?.trim())
-token.textContent = configured ? 'Configured (not verified)' : 'Needs setup'
-token.className = configured ? 'ready' : 'pending'
 
-async function checkHealth() {
-  const status = document.querySelector<HTMLElement>('#health')!
-  status.textContent = 'Checking...'
-  status.className = ''
+const status = document.querySelector<HTMLElement>('#status')!
+const locationLabel = document.querySelector<HTMLElement>('#location')!
+const errorPanel = document.querySelector<HTMLElement>('#error')!
+const overviewButton = document.querySelector<HTMLButtonElement>('#overview')!
+const latitude = document.querySelector<HTMLInputElement>('#latitude')!
+const longitude = document.querySelector<HTMLInputElement>('#longitude')!
+const retryButton = document.querySelector<HTMLButtonElement>('#retry')!
+let viewer: Viewer | undefined
+let handler: ScreenSpaceEventHandler | undefined
+let ready = false
+let mode: 'globe' | 'landing' | 'ground' = 'globe'
+let revision = 0
+let disposed = false
+let removeProgress: (() => void) | undefined
+let removeTilesProgress: (() => void) | undefined
+let terrainPending = 0
+let buildingsPending = 0
+
+function showError(message: string, reconnect = false) {
+  document.querySelector('#error-message')!.textContent = message
+  errorPanel.hidden = false
+  retryButton.hidden = !reconnect
+}
+function controls(enabled: boolean) {
+  document.querySelectorAll<HTMLButtonElement>('[data-place], #land').forEach((button) => { button.disabled = !enabled })
+}
+function setMode(next: typeof mode) {
+  mode = next
+  document.querySelector('#mode')!.textContent = next === 'globe' ? 'GLOBE VIEW' : next === 'landing' ? 'IN TRANSIT' : 'AT EYE LEVEL'
+  document.querySelector<HTMLElement>('.reticle')!.hidden = next !== 'ground'
+  document.body.classList.toggle('on-ground', next === 'ground')
+  if (viewer) viewer.scene.screenSpaceCameraController.enableInputs = next === 'globe'
+}
+function updateStreaming() {
+  document.querySelector<HTMLElement>('#stream')!.hidden = terrainPending + buildingsPending === 0
+}
+function overview() {
+  if (!viewer || !ready) return
+  revision++
+  viewer.camera.cancelFlight()
+  setMode('globe')
+  controls(true)
+  status.textContent = 'Choose your next perspective'
+  locationLabel.textContent = 'Drag to orbit · Scroll to zoom · Click to land'
+  errorPanel.hidden = true
+  viewer.camera.flyTo({ destination: Cartesian3.fromDegrees(10, 25, 20_000_000), orientation: { heading: 0, pitch: -CesiumMath.PI_OVER_TWO, roll: 0 }, duration: 1.8 })
+}
+async function land(lon: number, lat: number, heading = 0, name = 'Selected location') {
+  if (!viewer || !ready) return
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
+    showError('Enter a latitude from −90 to 90 and a longitude from −180 to 180.')
+    return
+  }
+  const current = ++revision
+  const world = viewer
+  world.camera.cancelFlight()
+  setMode('landing')
+  controls(false)
+  errorPanel.hidden = true
+  status.textContent = 'Finding the ground beneath your feet…'
+  latitude.value = lat.toFixed(5)
+  longitude.value = lon.toFixed(5)
+  locationLabel.textContent = `${lat.toFixed(5)}°, ${lon.toFixed(5)}°`
   try {
-    const response = await fetch('/health', { signal: AbortSignal.timeout(5000) })
-    if (!response.ok) throw new Error('Server unavailable')
-    const data = await response.json()
-    if (data.status !== 'ok') throw new Error('Unexpected response')
-    status.textContent = 'Connected'
-    status.className = 'ready'
+    const [point] = await sampleTerrainMostDetailed(world.terrainProvider, [Cartographic.fromDegrees(lon, lat)], true)
+    if (disposed || current !== revision) return
+    if (!Number.isFinite(point.height)) throw new Error('No terrain height')
+    status.textContent = `Arriving at ${name}…`
+    world.camera.flyTo({
+      destination: Cartesian3.fromDegrees(lon, lat, point.height + 2),
+      orientation: { heading: CesiumMath.toRadians(heading), pitch: 0, roll: 0 },
+      duration: 3,
+      complete: () => {
+        if (disposed || current !== revision) return
+        setMode('ground')
+        controls(true)
+        status.textContent = `${name} · 2 m above terrain`
+        locationLabel.textContent = `${lat.toFixed(5)}°, ${lon.toFixed(5)}° · Drag to look around`
+      },
+      cancel: () => {
+        if (disposed || current !== revision) return
+        setMode('globe')
+        controls(true)
+        status.textContent = 'Flight cancelled. Choose another location.'
+      },
+    })
   } catch {
-    status.textContent = 'Offline: run Go server'
-    status.className = 'pending'
+    if (disposed || current !== revision) return
+    setMode('globe')
+    controls(true)
+    status.textContent = 'Could not determine ground height'
+    showError('Terrain could not be loaded here. Check your connection and try another point. No approximate landing was used.')
   }
 }
-document.querySelector('#retry')!.addEventListener('click', checkHealth)
-void checkHealth()
+
+async function start() {
+  ready = false
+  controls(false)
+  overviewButton.disabled = true
+  retryButton.disabled = true
+  errorPanel.hidden = true
+  status.textContent = 'Connecting to terrain and buildings…'
+  try {
+    if (!viewer) {
+      viewer = new Viewer('world', {
+        baseLayer: false, baseLayerPicker: false, geocoder: false, homeButton: false,
+        sceneModePicker: false, navigationHelpButton: false, animation: false,
+        timeline: false, fullscreenButton: false, selectionIndicator: false,
+        infoBox: false, scene3DOnly: true, requestRenderMode: true,
+      })
+      viewer.scene.globe.baseColor = Color.fromCssColorString('#345967')
+      viewer.scene.globe.depthTestAgainstTerrain = true
+      viewer.camera.setView({ destination: Cartesian3.fromDegrees(10, 25, 20_000_000) })
+      viewer.cesiumWidget.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK)
+      const world = viewer
+      void createOverviewImagery().then((provider) => {
+        if (!disposed) world.imageryLayers.add(new ImageryLayer(provider))
+      }).catch(() => { /* A plain globe remains usable if bundled imagery fails. */ })
+      handler = new ScreenSpaceEventHandler(viewer.canvas)
+      handler.setInputAction((click: { position: Cartesian2 }) => {
+        if (!ready || mode !== 'globe') return
+        const ray = world.camera.getPickRay(click.position)
+        const position = ray && world.scene.globe.pick(ray, world.scene)
+        if (!position) return
+        const point = Cartographic.fromCartesian(position)
+        void land(CesiumMath.toDegrees(point.longitude), CesiumMath.toDegrees(point.latitude))
+      }, ScreenSpaceEventType.LEFT_CLICK)
+      let dragging = false
+      handler.setInputAction(() => { dragging = mode === 'ground' }, ScreenSpaceEventType.LEFT_DOWN)
+      handler.setInputAction(() => { dragging = false }, ScreenSpaceEventType.LEFT_UP)
+      world.canvas.addEventListener('pointerleave', () => { dragging = false })
+      handler.setInputAction((movement: { startPosition: Cartesian2; endPosition: Cartesian2 }) => {
+        if (!dragging || mode !== 'ground') return
+        const dx = movement.endPosition.x - movement.startPosition.x
+        const dy = movement.endPosition.y - movement.startPosition.y
+        world.camera.setView({ orientation: {
+          heading: world.camera.heading - dx * .003,
+          pitch: CesiumMath.clamp(world.camera.pitch + dy * .003, -1.45, 1.45), roll: 0,
+        } })
+      }, ScreenSpaceEventType.MOUSE_MOVE)
+      removeProgress = viewer.scene.globe.tileLoadProgressEvent.addEventListener((pending: number) => { terrainPending = pending; updateStreaming() })
+    }
+    const source = await createWorldSource()
+    if (disposed) { source.tileset.destroy(); return }
+    viewer.terrainProvider = source.terrainProvider
+    viewer.scene.primitives.add(source.tileset)
+    removeTilesProgress = source.tileset.loadProgress.addEventListener((pending: number, processing: number) => { buildingsPending = pending + processing; updateStreaming() })
+    source.tileset.tileFailed.addEventListener(() => { showError('Some buildings could not load. Check your connection or ion token permissions; terrain exploration remains available.') })
+    ready = true
+    controls(true)
+    overviewButton.disabled = false
+    status.textContent = 'Choose your first perspective'
+    viewer.scene.requestRender()
+  } catch {
+    if (disposed) return
+    status.textContent = 'World connection unavailable'
+    showError('Check VITE_CESIUM_ION_TOKEN in web/.env.local and restart Vite after changing it. The token needs access to World Terrain and Cesium OSM Buildings. Also check your network and allowed URL restrictions. WebGL is required.', true)
+  } finally {
+    retryButton.disabled = false
+  }
+}
+
+document.querySelectorAll<HTMLButtonElement>('[data-place]').forEach((button) => {
+  button.addEventListener('click', () => { const p = places[Number(button.dataset.place)]; void land(p.lon, p.lat, p.heading, p.name) })
+})
+document.querySelector('#coordinates')!.addEventListener('submit', (event) => {
+  event.preventDefault()
+  void land(longitude.valueAsNumber, latitude.valueAsNumber)
+})
+overviewButton.addEventListener('click', overview)
+retryButton.addEventListener('click', () => { void start() })
+if (import.meta.hot) import.meta.hot.dispose(() => {
+  disposed = true
+  revision++
+  removeProgress?.()
+  removeTilesProgress?.()
+  handler?.destroy()
+  viewer?.destroy()
+})
+void start()
