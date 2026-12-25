@@ -7,7 +7,7 @@ Follow one phase at a time and verify its acceptance gate before proceeding.
 - Phase 2: Implemented Face Landmarker, continuous two-second calibration, head yaw/pitch, dead zone, time-based smoothing, sensitivity and webcam lifecycle handling. Real-webcam acceptance pending.
 - Phase 3: Implemented open-palm walking, fist stop, pointing steer, terrain following and WASD/mouse fallback. Build and 22 automated tests pass; live webcam acceptance is pending.
 - Phase 4: Implemented featured places, saved visits, authenticated position WebSocket, geography challenges, SQLite leaderboard, validation and rate limiting. Backend tests and live proxy checks pass; browser acceptance remains pending.
-- Phase 5: Onboarding, detection indicators, loading states, starting places, permission/low-light handling.
+- Phase 5: Implemented first-visit guide, face/hand indicators, scenery-loading feedback, responsive layouts and camera recovery guidance. Build, 23 tests and asset checks pass; browser/webcam acceptance remains pending.
 - Phase 6: Check current hosting availability and pricing before deployment. Prepare README, demo instructions and LinkedIn draft. Account setup and a real webcam recording need the user.
 
 No paid services are enabled. Do not assume hosting free tiers remain available; check at deployment time.
@@ -71,4 +71,12 @@ No paid services are enabled. Do not assume hosting free tiers remain available;
 - Go tests and vet pass. Tests exercise persistence, ownership, validation, scoring, replay rejection, authenticated position streaming and cross-origin rejection.
 - Live Vite proxy check passed for health, featured places, session creation, WebSocket authentication and saved visits. No webcam frames are sent.
 - Full browser interaction and real-webcam acceptance remain pending. Phase 5 has not started.
+
+## Phase 5 implementation
+
+- Added a first-visit controls guide, remembered locally and reopenable with How to explore. Opening it stops tracking and movement; keyboard events inside dialogs keep their native behavior.
+- Added text-and-colour indicators for face calibration/readiness and hand detection, plus actionable lighting and camera-permission guidance. Camera startup remains an explicit action after landing and runs the existing two-second calibration.
+- Added scenery streaming feedback, with a nonblocking slow-load message after 12 seconds; errors can be dismissed. Featured destinations remain available from the backend or bundled fallback.
+- Adapted guide and loading layouts for smaller screens. Production build, 23 automated tests, and both production/live asset byte checks pass.
+- Browser layout, actual camera calibration and low-light recovery still require manual validation. Phase 6 has not started.
 

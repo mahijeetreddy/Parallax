@@ -83,6 +83,8 @@ The asset checks compare response bytes against the installed Cesium files. Chec
 
 See [phase progress](docs/progress.md). Deployment, demo recording and LinkedIn posting have not been performed.
 
+First-time visitors see a short controls guide. Reopen it with **How to explore**. After landing, **Enable camera controls** starts permission setup and two-second calibration. Face and hand indicators show detection state; scenery-loading feedback remains visible while tiles arrive. Camera controls are optional. See the [Phase 5 checklist](docs/phase-5-checklist.md) for the remaining manual demo checks.
+
 
 ## Walking and gestures
 

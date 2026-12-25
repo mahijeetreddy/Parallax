@@ -69,7 +69,7 @@ export class HeadTracker {
         : name === 'NotFoundError' ? 'No webcam found. Connect a camera and retry.'
         : name === 'NotReadableError' ? 'Camera is busy or unavailable. Close other camera apps and retry.'
         : error instanceof Error ? error.message : 'Tracking could not start. Check your camera and retry.'
-      this.report(message, false, 0)
+      this.report(`${message} You can still drag to look and use WASD to walk.`, false, 0)
     }
   }
 
@@ -97,7 +97,7 @@ export class HeadTracker {
         const filtered = this.filter.update(pose, now)
         // Gestures cannot move the camera during calibration or face loss.
         this.onGesture(filtered.offset && performance.now() - now < 600 ? result?.gesture ?? 'none' : 'none')
-        if (!pose) this.report('Face not detected. Face the camera and improve the lighting.', false, 0)
+        if (!pose) this.report('Face not detected. Face a light, keep your whole face in view, and avoid a bright window behind you. Gesture walking is paused.', false, 0)
         else if (!filtered.offset) this.report(`Hold still, looking straight ahead… ${Math.round(filtered.progress * 100)}%`, true, filtered.progress)
         else {
           this.report('Head detected · turn gently to look around', true, 1)

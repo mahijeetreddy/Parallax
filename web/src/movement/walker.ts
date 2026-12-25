@@ -53,7 +53,7 @@ export class Walker {
   }
   private keyDown = (event: KeyboardEvent) => {
     if (!this.enabled || event.ctrlKey || event.altKey || event.metaKey || event.repeat) return
-    if (event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable]')) return
+    if (event.target instanceof HTMLElement && event.target.closest('dialog,input,textarea,select,[contenteditable]')) return
     if (event.code === 'Space') { event.preventDefault(); this.stop(); return }
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(event.code)) {
       event.preventDefault()

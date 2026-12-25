@@ -59,3 +59,17 @@ test('window blur clears keyboard movement', () => {
   assert.equal(s.moved(), 0)
   s.walker.destroy()
 })
+
+test('movement keys inside the help or journal dialog do not move the world', () => {
+  const s = setup()
+  s.walker.setEnabled(true)
+  const target = new HTMLElement()
+  target.closest = selector => selector.split(',').includes('dialog') ? {} : null
+  for (const code of ['KeyW', 'ArrowLeft', 'Space']) {
+    s.listeners.get('keydown')({ code, target, preventDefault() { assert.fail('dialog keys must keep their native behavior') } })
+  }
+  s.frame()
+  assert.equal(s.moved(), 0)
+  assert.equal(s.camera.heading, 0)
+  s.walker.destroy()
+})

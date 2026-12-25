@@ -15,7 +15,21 @@ let places = [
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <div id="world" aria-label="Interactive 3D globe"></div>
-  <header><a class="brand" href="/">P<span> / </span>PARALLAX</a><span class="phase">WORLD EXPLORER / 04</span></header>
+  <header><a class="brand" href="/">P<span> / </span>PARALLAX</a><span class="phase">WORLD EXPLORER / 05</span></header>
+  <button id="open-guide" aria-haspopup="dialog">How to explore</button>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="eyebrow">WELCOME TO PARALLAX</div>
+    <h2 id="guide-title">Your next perspective.</h2>
+    <p>Explore real terrain and city buildings from two metres above the ground.</p>
+    <ol class="guide-steps">
+      <li><strong>Choose a place</strong><p>Pick a featured destination or click the globe. Terrain loads first, then you fly down to eye level.</p></li>
+      <li><strong>Look around</strong><p>Drag the scene to look. For head controls, enable your camera after landing. Face the camera and hold still for two seconds to set your centre.</p></li>
+      <li><strong>Take a walk</strong><p>Use W/S to move forward or back, A/D to step sideways, and arrow keys to turn. With camera controls, hold an open palm to walk, a fist to stop, or point sideways to turn.</p></li>
+    </ol>
+    <p class="guide-tip">Press Space or Stop walking at any time. Keep your face well lit; if tracking loses your face or hand, gesture movement stops.</p>
+    <p class="privacy">Camera controls are optional. Video is processed on this device, with no recording or audio. Visits and scores are saved by the journal.</p>
+    <form method="dialog"><button class="primary" autofocus>Got it · explore the world</button></form>
+  </dialog>
   <aside aria-labelledby="explore-title">
     <div class="eyebrow">A DIFFERENT POINT OF VIEW</div>
     <h1 id="explore-title">The world.<br><em>At eye level.</em></h1>
@@ -33,6 +47,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <div class="reticle" aria-hidden="true" hidden>+</div>
   <section class="tracking-panel" aria-label="Head tracking controls">
     <div class="section-label">LOOK WITH YOUR HEAD. WALK WITH YOUR HAND.</div>
+    <div class="detection-indicators"><span id="face-indicator">Face · off</span><span id="hand-indicator">Hand · off</span></div>
     <p id="tracking-status" role="status">Camera off · land at a location to use head tracking.</p>
     <video id="camera-preview" muted playsinline aria-label="Mirrored webcam preview" hidden></video>
     <progress id="calibration" max="1" value="0" aria-label="Calibration progress" hidden></progress>
@@ -50,7 +65,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     <p class="privacy">Video stays on your device. No recording or audio.</p>
   </section>
   <section class="status-card" aria-label="Explorer status"><span class="status-dot"></span><div><p id="status" role="status">Connecting to the world…</p><p id="location">Drag to orbit · Scroll to zoom · Click to land</p></div><span id="stream" hidden>STREAMING</span></section>
-  <div id="error" role="alert" hidden><strong>We couldn’t complete that request.</strong><p id="error-message"></p><button id="retry">Retry connection</button></div>
+  <div id="error" role="alert" hidden><strong>We couldn’t complete that request.</strong><p id="error-message"></p><button id="retry">Retry connection</button><button id="dismiss-error">Dismiss</button></div>
 `
 
 const status = document.querySelector<HTMLElement>('#status')!
@@ -73,6 +88,7 @@ let terrainPending = 0
 let buildingsPending = 0
 let renderingFailed = false
 let flightTimer: ReturnType<typeof setTimeout> | undefined
+let streamingTimer: ReturnType<typeof setTimeout> | undefined
 const trackingToggle = document.querySelector<HTMLButtonElement>('#tracking-toggle')!
 const recalibrate = document.querySelector<HTMLButtonElement>('#recalibrate')!
 const preview = document.querySelector<HTMLVideoElement>('#camera-preview')!
@@ -97,6 +113,10 @@ const journal = new SessionHub({
 const tracker = new HeadTracker(preview, (message, detected, calibration) => {
   document.querySelector('#tracking-status')!.textContent = message
   document.querySelector('.tracking-panel')!.classList.toggle('detected', detected)
+  const faceIndicator = document.querySelector<HTMLElement>('#face-indicator')!
+  faceIndicator.textContent = !tracker.active ? 'Face · off' : detected ? calibration === 1 ? 'Face · ready' : 'Face · calibrating' : 'Face · waiting'
+  faceIndicator.classList.toggle('found', detected)
+  if (!tracker.active) document.querySelector('#hand-indicator')!.textContent = 'Hand · off'
   trackingToggle.textContent = tracker.active ? 'Stop camera controls' : 'Enable camera controls'
   trackingToggle.disabled = mode !== 'ground' || renderingFailed
   preview.hidden = !tracker.active
@@ -115,7 +135,23 @@ const tracker = new HeadTracker(preview, (message, detected, calibration) => {
   walker?.gesture(gesture)
   const labels = { none: 'not detected', unknown: 'detected · show an open palm, fist or pointing finger', walk: 'open palm · hold to walk', stop: 'fist · stopped', left: 'pointing left · hold to turn', right: 'pointing right · hold to turn' }
   document.querySelector('#hand-status')!.textContent = `Hand: ${labels[gesture]}`
+  const handIndicator = document.querySelector<HTMLElement>('#hand-indicator')!
+  handIndicator.textContent = gesture === 'none' ? 'Hand · waiting' : 'Hand · detected'
+  handIndicator.classList.toggle('found', gesture !== 'none')
 })
+
+const guide = document.querySelector<HTMLDialogElement>('#guide')!
+function openGuide() {
+  tracker.stop()
+  walker?.stop()
+  guide.showModal()
+}
+document.querySelector('#open-guide')!.addEventListener('click', openGuide)
+guide.addEventListener('close', () => {
+  try { localStorage.setItem('parallax-guide-seen', '1') } catch { /* Storage can be disabled. */ }
+})
+try { if (!localStorage.getItem('parallax-guide-seen')) openGuide() } catch { openGuide() }
+document.querySelector('#dismiss-error')!.addEventListener('click', () => { errorPanel.hidden = true })
 document.querySelector('#stop-walking')!.addEventListener('click', () => walker?.stop())
 trackingToggle.addEventListener('click', () => {
   if (tracker.active) tracker.stop()
@@ -163,7 +199,19 @@ function setMode(next: typeof mode) {
   if (viewer) viewer.scene.screenSpaceCameraController.enableInputs = next === 'globe'
 }
 function updateStreaming() {
-  document.querySelector<HTMLElement>('#stream')!.hidden = terrainPending + buildingsPending === 0
+  const stream = document.querySelector<HTMLElement>('#stream')!
+  const pending = terrainPending + buildingsPending
+  stream.hidden = pending === 0
+  if (!pending) {
+    clearTimeout(streamingTimer)
+    streamingTimer = undefined
+    stream.textContent = 'Loading scenery…'
+  } else if (!streamingTimer) {
+    stream.textContent = 'Loading scenery…'
+    streamingTimer = setTimeout(() => {
+      stream.textContent = 'Scenery is taking longer · you can still look around'
+    }, 12_000)
+  }
 }
 function overview() {
   if (!viewer || !ready) return
@@ -282,7 +330,7 @@ async function start() {
         status.textContent = 'Rendering stopped'
         retryButton.textContent = 'Reload explorer'
         retryButton.disabled = false
-        showError('A graphics resource could not be rendered. Reload the explorer to restart it. If this repeats, check that Cesium assets are served correctly and WebGL is available.', true)
+        showError('The graphics engine stopped. Reload the explorer. If this repeats, try a browser with hardware acceleration enabled.', true)
       })
       void createOverviewImagery().then((provider) => {
         if (!disposed) world.imageryLayers.add(new ImageryLayer(provider))
@@ -318,7 +366,7 @@ async function start() {
     viewer.terrainProvider = source.terrainProvider
     viewer.scene.primitives.add(source.tileset)
     removeTilesProgress = source.tileset.loadProgress.addEventListener((pending: number, processing: number) => { buildingsPending = pending + processing; updateStreaming() })
-    source.tileset.tileFailed.addEventListener(() => { showError('Some buildings could not load. Check your connection or ion token permissions; terrain exploration remains available.') })
+    source.tileset.tileFailed.addEventListener(() => { showError('Some buildings could not load. You can keep exploring the terrain. Check your connection and try this location again later.') })
     ready = true
     controls(true)
     overviewButton.disabled = false
@@ -373,6 +421,7 @@ if (import.meta.hot) import.meta.hot.dispose(() => {
   window.removeEventListener('pagehide', stopOnExit)
   revision++
   clearFlightTimer()
+  clearTimeout(streamingTimer)
   removeProgress?.()
   removeTilesProgress?.()
   handler?.destroy()
