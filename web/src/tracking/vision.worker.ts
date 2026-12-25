@@ -1,6 +1,7 @@
 import { FaceLandmarker, HandLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
 import { poseFromMatrix } from './pose'
 import { classifyHand } from './gestures'
+import { prepareVisionRuntime } from './vision-runtime'
 
 let model: FaceLandmarker | undefined
 let hands: HandLandmarker | undefined
@@ -18,6 +19,7 @@ self.onmessage = async (event: MessageEvent<{ type: 'init' | 'frame'; id: number
       // Module WASM loaders are necessary inside a module worker; classic loaders
       // rely on importScripts/document and cannot run in this environment.
       const files = await FilesetResolver.forVisionTasks('/vision/wasm', true)
+      await prepareVisionRuntime(files.wasmLoaderPath)
       model = await FaceLandmarker.createFromOptions(files, {
         baseOptions: { modelAssetBuffer: buffer, delegate: 'CPU' },
         canvas: new OffscreenCanvas(640, 480),
@@ -27,6 +29,7 @@ self.onmessage = async (event: MessageEvent<{ type: 'init' | 'frame'; id: number
       progress('Loading hand gestures on your device…')
       const handResponse = await fetch('/models/hand_landmarker.task', { signal: AbortSignal.timeout(20_000) })
       if (!handResponse.ok || handResponse.headers.get('content-type')?.includes('text/html')) throw new Error('Hand model file is missing. Restart the server and reload.')
+      await prepareVisionRuntime(files.wasmLoaderPath)
       hands = await HandLandmarker.createFromOptions(files, {
         baseOptions: { modelAssetBuffer: new Uint8Array(await handResponse.arrayBuffer()), delegate: 'CPU' },
         canvas: new OffscreenCanvas(640, 480), runningMode: 'VIDEO', numHands: 1,

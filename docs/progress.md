@@ -80,3 +80,9 @@ No paid services are enabled. Do not assume hosting free tiers remain available;
 - Adapted guide and loading layouts for smaller screens. Production build, 23 automated tests, and both production/live asset byte checks pass.
 - Browser layout, actual camera calibration and low-light recovery still require manual validation. Phase 6 has not started.
 
+## Vision factory startup fix
+
+- User reported `ModuleFactory not set`. The installed MediaPipe 1.5.0 runtime clears the global factory during task initialization; ES module caching prevents the hand task's subsequent import from restoring it.
+- Explicitly import the local module loader and restore its default factory before each sequential face/hand task initialization. Each task still creates its own runtime in the background worker.
+- Regression test uses the installed loader to reproduce the consumed-global/cached-import sequence and verify restoration. Production build, six targeted tracking tests and live asset checks pass. Actual webcam startup remains to be confirmed on the user's device.
+
