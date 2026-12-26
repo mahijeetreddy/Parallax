@@ -19,7 +19,14 @@ export function createGroundImagery() {
 
 export async function createWorldSource() {
   configureIon()
-  const terrainProvider = await createWorldTerrainAsync()
-  const tileset = await createOsmBuildingsAsync()
-  return { terrainProvider, tileset }
+  const terrain = createWorldTerrainAsync()
+  const buildings = createOsmBuildingsAsync()
+  try {
+    const [terrainProvider, tileset] = await Promise.all([terrain, buildings])
+    return { terrainProvider, tileset }
+  } catch (error) {
+    // A terrain failure must not leave a later-resolving tileset allocated.
+    void buildings.then(tileset => tileset.destroy(), () => {})
+    throw error
+  }
 }

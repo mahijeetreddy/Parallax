@@ -103,3 +103,21 @@ test('standing still reuses landing height; walking starts detailed terrain requ
   assert.ok(requests > 0, 'moving into new ground still refines its height')
   s.walker.destroy()
 })
+
+test('600 idle frames do no terrain work and do not repeatedly publish the same status', () => {
+  const s = setup()
+  let heightReads = 0
+  let reports = 0
+  s.world.scene.globe.getHeight = () => { heightReads++; return 10 }
+  s.walker.report = () => reports++
+  s.walker.setEnabled(true)
+  const began = performance.now() + 2000
+  for (let i = 0; i < 600; i++) s.frame(began + i * 17)
+  assert.equal(heightReads, 0)
+  assert.equal(reports, 1)
+  s.key('KeyW')
+  s.frame(began + 600 * 17)
+  assert.ok(heightReads > 0, 'terrain safety checks resume immediately when moving')
+  assert.ok(s.moved() > 0)
+  s.walker.destroy()
+})

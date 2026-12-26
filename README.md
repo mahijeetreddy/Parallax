@@ -81,6 +81,8 @@ The asset checks compare response bytes against the installed Cesium files. Chec
 
 See [phase progress](docs/progress.md) and the [reliability audit](docs/reliability-audit.md). Deployment, demo recording and LinkedIn posting have not been performed.
 
+For performance, the scene renders on demand and camera inference slows its capture rate when processing is expensive. **Controls → Display settings** offers Balanced (default) or Full scene detail. Balanced reduces the 3D drawing resolution on large screens while leaving interface text sharp. See the [performance findings and validation](docs/performance.md).
+
 The toolbar groups **Places**, **Controls**, **Journal** and **Help**. Only one drawer opens at a time; Escape closes it and restores keyboard focus. After the first landing, a contextual tip offers optional camera setup or keyboard exploration. Open **Controls → Enable camera controls** to start permission setup and two-second calibration. Face and hand indicators show detection state; scenery-loading feedback remains visible while tiles arrive. **Stop walking** stays outside the drawers. Reduced-motion preferences disable globe flights. See the [UI improvement notes](docs/ui-improvements.md) and [Phase 5 checklist](docs/phase-5-checklist.md) for remaining manual checks.
 
 Ground imagery uses Cesium ion's aerial layer (asset 2), consuming the account's imagery allowance. The bundled Natural Earth image is a low-resolution startup/failure fallback. The token must allow asset 2 as well as terrain and buildings. OSM buildings have simplified geometry and colours, not photographic facades; aerial imagery does not change that. Google Photorealistic 3D Tiles has not been enabled.

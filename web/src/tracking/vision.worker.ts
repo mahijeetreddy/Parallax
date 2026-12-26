@@ -39,8 +39,10 @@ self.onmessage = async (event: MessageEvent<{ type: 'init' | 'frame'; id: number
     } else {
       if (!model || !bitmap) throw new Error('Tracking model is not ready.')
       const result = model.detectForVideo(bitmap, timestamp)
-      const handResult = hands?.detectForVideo(bitmap, timestamp)
-      self.postMessage({ type: 'pose', id, pose: poseFromMatrix(result.facialTransformationMatrixes[0]), gesture: classifyHand(handResult?.landmarks[0]) })
+      const pose = poseFromMatrix(result.facialTransformationMatrixes[0])
+      // Gestures cannot move without a face, so avoid the second model then.
+      const handResult = pose ? hands?.detectForVideo(bitmap, timestamp) : undefined
+      self.postMessage({ type: 'pose', id, pose, gesture: classifyHand(handResult?.landmarks[0]) })
     }
   } catch (error) {
     self.postMessage({ type: 'error', id, message: error instanceof Error ? error.message : 'Face tracking failed.' })

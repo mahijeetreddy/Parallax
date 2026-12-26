@@ -54,6 +54,7 @@ export function explorerShell(places: ReadonlyArray<{ name: string; detail: stri
       <label>Dead zone <output id="deadzone-value">2°</output><input id="deadzone" type="range" min="0" max="6" step="0.5" value="2"></label>
       <label>Smoothing <output id="smoothing-value">140 ms</output><input id="smoothing" type="range" min="40" max="400" step="20" value="140"></label>
     </details>
+    <details><summary>Display settings</summary><label for="render-quality">Scene detail</label><select id="render-quality"><option value="balanced">Balanced — smoother on large screens</option><option value="full">Full — sharper on large screens</option></select><p class="note">Changes 3D image sharpness. Places, buildings and controls stay available.</p></details>
     <p class="privacy">Video stays on your device. No recording or audio.</p>
   </section>
   <section id="next-step" class="next-step" aria-labelledby="next-title" hidden>

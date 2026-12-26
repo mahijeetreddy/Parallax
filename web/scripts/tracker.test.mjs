@@ -47,3 +47,36 @@ test('an unfocused window cannot run vision or resume gesture walking', async ()
     assert.match(messages.at(-1), /paused/)
   } finally { tracker.stop() }
 })
+
+test('unchanged tracking status is published once instead of every animation frame', async () => {
+  const { tracker, messages } = setup(() => {})
+  tracker.active = true
+  tracker.vision = { request() { assert.fail('vision ran while unfocused') }, close() {} }
+  globalThis.document = { hasFocus: () => false }
+  globalThis.requestAnimationFrame = () => 1
+  try {
+    for (let i = 0; i < 120; i++) await tracker.tick(i * 17)
+    assert.equal(messages.length, 1)
+  } finally { tracker.stop() }
+})
+
+test('a delayed vision response cannot apply an old head pose or walking command', async () => {
+  const { tracker, video, messages } = setup(() => {})
+  const previousBitmap = globalThis.createImageBitmap
+  globalThis.createImageBitmap = async () => ({ close() {} })
+  globalThis.document = { hasFocus: () => true }
+  globalThis.requestAnimationFrame = () => 1
+  video.readyState = 2
+  video.currentTime = 1
+  tracker.active = true
+  tracker.lastRun = -Infinity
+  tracker.vision = { request: async () => ({ pose: { yaw: 1, pitch: 0 }, gesture: 'walk' }), close() {} }
+  tracker.onPose = () => assert.fail('stale pose applied')
+  const gestures = []
+  tracker.onGesture = gesture => gestures.push(gesture)
+  try {
+    await tracker.tick(performance.now() - 700)
+    assert.deepEqual(gestures, ['none'])
+    assert.match(messages.at(-1), /catching up/)
+  } finally { tracker.stop(); globalThis.createImageBitmap = previousBitmap }
+})

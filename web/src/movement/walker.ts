@@ -20,6 +20,7 @@ export class Walker {
   private lastSampleTime = 0
   private sample?: Cartographic
   private total = 0
+  private lastMessage = ''
 
   constructor(world: Viewer, onTurn: Walker['onTurn'], report: Walker['report']) {
     this.world = world
@@ -38,6 +39,8 @@ export class Walker {
     this.sampling = false
     this.lastSampleTime = 0
     this.total = 0
+    this.lastMessage = ''
+    this.lastReport = 0
     cancelAnimationFrame(this.frame)
     if (enabled) {
       const point = this.world.camera.positionCartographic
@@ -71,6 +74,13 @@ export class Walker {
     const forward = fist ? 0 : keyboard ? Number(this.keys.has('KeyW')) - Number(this.keys.has('KeyS')) : Number(gesture === 'walk')
     const strafe = fist ? 0 : Number(this.keys.has('KeyD')) - Number(this.keys.has('KeyA'))
     const turn = fist ? 0 : keyboard ? Number(this.keys.has('ArrowRight')) - Number(this.keys.has('ArrowLeft')) : Number(gesture === 'right') - Number(gesture === 'left')
+    // No terrain lookups, coordinate conversions or camera writes at rest.
+    // The landing sample already establishes our eye height.
+    if (!forward && !strafe && !turn) {
+      this.publish('Stopped', now)
+      this.frame = requestAnimationFrame(this.tick)
+      return
+    }
     const camera = this.world.camera
     if (turn) {
       const angle = turn * .65 * dt
@@ -108,12 +118,15 @@ export class Walker {
         .catch(() => { /* Keep using cached terrain; never invent a height. */ })
         .finally(() => { if (generation === this.generation) this.sampling = false })
     }
-    if (now - this.lastReport > 200) {
-      this.lastReport = now
-      this.report(`${blocked ? 'Waiting for terrain' : forward || strafe ? 'Walking' : turn ? 'Turning' : 'Stopped'} · ${this.total.toFixed(1)} m walked`)
-    }
+    this.publish(blocked ? 'Waiting for terrain' : forward || strafe ? 'Walking' : 'Turning', now)
     if (turn) this.world.scene.requestRender()
     this.frame = requestAnimationFrame(this.tick)
+  }
+  private publish(state: string, now: number) {
+    if (now - this.lastReport < 200) return
+    this.lastReport = now
+    const message = `${state} · ${this.total.toFixed(1)} m walked`
+    if (message !== this.lastMessage) { this.lastMessage = message; this.report(message) }
   }
   destroy() {
     this.setEnabled(false)

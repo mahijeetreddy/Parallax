@@ -3,6 +3,7 @@ import { VisionClient } from './vision-client.ts'
 import type { Pose } from './pose.ts'
 import { withTimeout } from '../timeout.ts'
 import type { Gesture } from './gestures.ts'
+import { VisionPacer } from '../performance.ts'
 
 export class HeadTracker {
   readonly filter = new PoseFilter()
@@ -13,6 +14,8 @@ export class HeadTracker {
   private lastFrame = -1
   private lastRun = 0
   private startedAt = 0
+  private pacer = new VisionPacer()
+  private lastStatus = ''
   active = false
   private video: HTMLVideoElement
   private report: (text: string, detected: boolean, progress: number) => void
@@ -21,7 +24,13 @@ export class HeadTracker {
 
   constructor(video: HTMLVideoElement, report: HeadTracker['report'], onPose: HeadTracker['onPose'], onGesture: HeadTracker['onGesture'] = () => {}) {
     this.video = video
-    this.report = report
+    this.report = (text, detected, progress) => {
+      const percent = Math.round(progress * 100)
+      const key = `${this.active}|${detected}|${percent}|${text}`
+      if (key === this.lastStatus) return
+      this.lastStatus = key
+      report(text, detected, percent / 100)
+    }
     this.onPose = onPose
     this.onGesture = onGesture
   }
@@ -59,6 +68,7 @@ export class HeadTracker {
       this.calibrate()
       this.lastFrame = -1
       this.lastRun = 0
+      this.pacer.reset()
       this.startedAt = performance.now()
       this.frame = requestAnimationFrame(this.tick)
     } catch (error) {
@@ -91,7 +101,7 @@ export class HeadTracker {
     const generation = this.generation
     try {
       // Detect only new video frames, at most 20 times per second.
-      if (now - this.lastRun >= 50 && this.video.readyState >= 2 && this.video.currentTime !== this.lastFrame) {
+      if (now - this.lastRun >= this.pacer.interval && this.video.readyState >= 2 && this.video.currentTime !== this.lastFrame) {
         this.lastRun = now
         this.lastFrame = this.video.currentTime
         const capture = createImageBitmap(this.video)
@@ -100,8 +110,18 @@ export class HeadTracker {
         if (generation !== this.generation) return
         const result = await this.vision.request('frame', 5000, bitmap, now)
         if (generation !== this.generation) return
+        const latency = performance.now() - now
+        this.pacer.observe(latency)
         if (!document.hasFocus()) {
           this.onGesture('none')
+          this.frame = requestAnimationFrame(this.tick)
+          return
+        }
+        // Never snap the view to an old pose after a long CPU stall.
+        if (latency >= 600) {
+          this.onGesture('none')
+          this.filter.update(null, performance.now())
+          this.report('Tracking is catching up. Keep still or use mouse controls.', false, 0)
           this.frame = requestAnimationFrame(this.tick)
           return
         }

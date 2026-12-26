@@ -8,6 +8,7 @@ import { Walker } from './movement/walker'
 import { SessionHub } from './session'
 import { explorerShell } from './ui/shell'
 import { ExplorerPanels } from './ui/panels'
+import { renderScale } from './performance'
 import { createIcons, Compass, MapPin, SlidersHorizontal, CircleHelp, BookOpen, X, Camera, Globe, Square } from 'lucide'
 
 let places = [
@@ -42,6 +43,21 @@ let flightTimer: ReturnType<typeof setTimeout> | undefined
 let streamingTimer: ReturnType<typeof setTimeout> | undefined
 let aerialLayer: ImageryLayer | undefined
 let imageryLoading = false
+const renderQuality = document.querySelector<HTMLSelectElement>('#render-quality')!
+try { if (localStorage.getItem('parallax-render-quality') === 'full') renderQuality.value = 'full' } catch { /* Use balanced mode. */ }
+function resizeRenderer() {
+  if (!viewer || disposed) return
+  const scale = renderScale(window.innerWidth, window.innerHeight, renderQuality.value === 'full')
+  if (viewer.resolutionScale !== scale) {
+    viewer.resolutionScale = scale
+    viewer.scene.requestRender()
+  }
+}
+renderQuality.addEventListener('change', () => {
+  try { localStorage.setItem('parallax-render-quality', renderQuality.value) } catch { /* Session preference still works. */ }
+  resizeRenderer()
+})
+window.addEventListener('resize', resizeRenderer)
 const trackingToggle = document.querySelector<HTMLButtonElement>('#tracking-toggle')!
 const recalibrate = document.querySelector<HTMLButtonElement>('#recalibrate')!
 const preview = document.querySelector<HTMLVideoElement>('#camera-preview')!
@@ -87,19 +103,22 @@ const tracker = new HeadTracker(preview, (message, detected, calibration) => {
 }, (offset, calibratedNow) => {
   if (!viewer || mode !== 'ground' || renderingFailed) return
   if (calibratedNow) { baseHeading = viewer.camera.heading; basePitch = viewer.camera.pitch }
+  const heading = baseHeading + offset.yaw
+  const pitch = CesiumMath.clamp(basePitch + offset.pitch, -1.45, 1.45)
+  if (Math.abs(CesiumMath.negativePiToPi(heading - viewer.camera.heading)) < .0003 && Math.abs(pitch - viewer.camera.pitch) < .0003) return
   viewer.camera.setView({ orientation: {
-    heading: baseHeading + offset.yaw,
-    pitch: CesiumMath.clamp(basePitch + offset.pitch, -1.45, 1.45), roll: 0,
+    heading, pitch, roll: 0,
   } })
   viewer.scene.requestRender()
 }, (gesture) => {
   walker?.gesture(gesture)
   const labels = { none: 'not detected', unknown: 'detected · show an open palm, fist or pointing finger', walk: 'open palm · hold to walk', stop: 'fist · stopped', left: 'pointing left · hold to turn', right: 'pointing right · hold to turn' }
   const handStatus = document.querySelector('#hand-status')!
-  const message = `Hand: ${labels[gesture]}`
+  const message = tracker.active ? `Hand: ${labels[gesture]}` : 'Hand: camera off'
   if (handStatus.textContent !== message) handStatus.textContent = message
   const handIndicator = document.querySelector<HTMLElement>('#hand-indicator')!
-  handIndicator.textContent = gesture === 'none' ? 'Hand · waiting' : 'Hand · detected'
+  const handLabel = !tracker.active ? 'Hand · off' : gesture === 'none' ? 'Hand · waiting' : 'Hand · detected'
+  if (handIndicator.textContent !== handLabel) handIndicator.textContent = handLabel
   handIndicator.classList.toggle('found', gesture !== 'none')
 })
 
@@ -305,8 +324,12 @@ async function start() {
         sceneModePicker: false, navigationHelpButton: false, animation: false,
         timeline: false, fullscreenButton: false, selectionIndicator: false,
         infoBox: false, scene3DOnly: true, requestRenderMode: true,
+        // No simulation-time animation: camera changes and arriving tiles
+        // request frames themselves. Otherwise the clock redraws an idle view.
+        maximumRenderTimeChange: Infinity, targetFrameRate: 60,
         showRenderLoopErrors: false,
       })
+      resizeRenderer()
       viewer.scene.globe.baseColor = Color.fromCssColorString('#345967')
       viewer.scene.globe.depthTestAgainstTerrain = true
       viewer.camera.setView({ destination: Cartesian3.fromDegrees(10, 25, 20_000_000) })
@@ -317,7 +340,8 @@ async function start() {
       walker = new Walker(world, (angle) => { baseHeading += angle }, (message) => {
         document.querySelector('#walking-status')!.textContent = message
         const point = world.camera.positionCartographic
-        locationLabel.textContent = journal.activeChallenge ? 'Mystery location · reopen the journal to guess' : `${CesiumMath.toDegrees(point.latitude).toFixed(5)}°, ${CesiumMath.toDegrees(point.longitude).toFixed(5)}° · WASD to walk`
+        const location = journal.activeChallenge ? 'Mystery location · reopen the journal to guess' : `${CesiumMath.toDegrees(point.latitude).toFixed(5)}°, ${CesiumMath.toDegrees(point.longitude).toFixed(5)}° · WASD to walk`
+        if (locationLabel.textContent !== location) locationLabel.textContent = location
       })
       world.scene.renderError.addEventListener(() => {
         if (disposed || renderingFailed) return
@@ -448,6 +472,7 @@ if (import.meta.hot) import.meta.hot.dispose(() => {
   walker?.destroy()
   document.removeEventListener('visibilitychange', stopWhenHidden)
   window.removeEventListener('pagehide', stopOnExit)
+  window.removeEventListener('resize', resizeRenderer)
   revision++
   clearFlightTimer()
   clearTimeout(streamingTimer)

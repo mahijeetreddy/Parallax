@@ -106,3 +106,9 @@ No paid services are enabled. Do not assume hosting free tiers remain available;
 - Reduced-motion preferences now skip globe flights. Updated instructions to match the toolbar.
 - Visual/device acceptance remains pending because the inspection helper could not start. See [UI improvements and remaining checks](ui-improvements.md).
 
+## Performance pass
+
+- Removed clock-driven idle redraws, stationary terrain work and repeated UI updates; bounded large-screen rendering with a selectable full-detail override.
+- Added inference pacing and stale-pose rejection, skipped unusable hand inference, and parallelized terrain/building initialization.
+- 47 frontend tests, production build and production/live asset checks pass. Actual browser FPS improvement has not been measured. See [findings and tradeoffs](performance.md).
+
