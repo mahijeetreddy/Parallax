@@ -21,3 +21,25 @@ Regression tests cover 600 idle frames with zero terrain reads, immediate terrai
 The 140 ms tracking-smoothing preference is unchanged: lowering it blindly would trade steadiness for jitter without establishing the user's preferred feel. The backend and database were not changed.
 
 After native browser access became available, a Chrome smoke test confirmed the globe loads, Controls and Display settings open with Balanced selected, a featured San Francisco landing reaches ground mode, mouse dragging changes the view, and Back to globe restores globe mode. No rendering error appeared in this flow. Scenery continued streaming after landing. This verifies interaction, not a before/after FPS improvement; webcam performance and mobile layouts still require testing.
+
+## Chrome profiling follow-up
+
+Measured on the user's existing Chrome session at localhost:5173 with DevTools docked on the right, Controls open, camera off and the globe stationary. These are development-server traces, not a production benchmark. Browser extensions and profiling overhead were present, and background system activity was not controlled.
+
+The initial Bottom-up view attributed 2,012 ms inclusive time to the Cesium animation callback (`cesium.js:234144`), including 818 ms in its render callback. Inspection of the installed source confirmed that request-render mode still leaves scene update/resize work running at the target frame rate.
+
+Added a 10 Hz idle scene-update cadence, returning immediately to a 60 Hz target on keyboard, wheel and pointer input. Camera changes extend a 1.5-second grace period for inertia. Landing, active tracking and pending terrain/building tiles keep the 60 Hz target. Listeners and the cadence timer are disposed during hot reload. This does not impose a 10 FPS limit during interaction.
+
+| Chrome trace summary | Before cadence change | After cadence change |
+| --- | ---: | ---: |
+| Recording duration | 26,134 ms | 14,813 ms |
+| Scripting | 2,329 ms | 781 ms |
+| Scripting per elapsed second | 89.1 ms/s | 52.7 ms/s |
+| Rendering category | 56 ms | 36 ms |
+| Painting category | 296 ms | 186 ms |
+
+The normalized scripting reduction was approximately 41% in this pair of recordings. It is not an FPS improvement, a GPU-utilization measurement, or a claim about total machine CPU. The traces have different durations and are not repeated controlled trials. The earlier live-metrics panel reported LCP 1.42 s, CLS 0.01 and one 8 ms INP interaction; these interface metrics do not measure WebGL smoothness.
+
+A subsequent San Francisco landing completed and scenery loading cleared. Camera access was allowed for this visit; the worker reached live face detection without a startup error. No face was visible, so calibrated head/hand responsiveness could not be measured. Opening Places stopped the camera, confirmed by the Camera off status. Active-motion FPS, GPU timings and the calibrated camera-on/off comparison remain unmeasured.
+
+48 frontend tests and the production build pass, including idle/active cadence transitions. No additional dependencies or services were added.

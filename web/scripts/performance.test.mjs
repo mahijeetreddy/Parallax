@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { renderScale, VisionPacer } from '../src/performance.ts'
+import { renderScale, VisionPacer, SceneCadence } from '../src/performance.ts'
 
 test('balanced rendering keeps small screens sharp and reduces large-screen pixel cost', () => {
   assert.equal(renderScale(1280, 720), 1)
@@ -24,4 +24,16 @@ test('vision pacing reserves CPU headroom and recovers after expensive inference
   assert.ok(pacer.interval <= 1000)
   pacer.reset()
   assert.equal(pacer.interval, 50)
+})
+
+test('scene updates slow only at rest and wake immediately for input or streaming', () => {
+  const cadence = new SceneCadence()
+  assert.equal(cadence.rate(2000, false), 10)
+  cadence.wake(2000)
+  assert.equal(cadence.rate(2000, false), 60)
+  assert.equal(cadence.rate(3499, false), 60, 'leave time for camera inertia')
+  assert.equal(cadence.rate(3500, false), 10)
+  assert.equal(cadence.rate(5000, true), 60, 'flights, tracking and tiles remain interactive')
+  cadence.wake(6000)
+  assert.equal(cadence.rate(6001, false), 60)
 })

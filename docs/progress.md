@@ -112,3 +112,9 @@ No paid services are enabled. Do not assume hosting free tiers remain available;
 - Added inference pacing and stale-pose rejection, skipped unusable hand inference, and parallelized terrain/building initialization.
 - 47 frontend tests, production build and production/live asset checks pass. Actual browser FPS improvement has not been measured. See [findings and tradeoffs](performance.md).
 
+## Measured idle-update follow-up
+
+- Chrome's Bottom-up trace identified the Cesium update callback as the largest idle scripting cost. Added a 10 Hz idle/60 Hz active update cadence with immediate input wake-up and streaming/tracking safeguards.
+- Two developer-session traces showed 89.1 → 52.7 ms of scripting per elapsed second. This is a single-pair idle scripting result, not measured movement FPS or GPU utilization.
+- Ground landing and camera startup succeeded; no face was present for calibrated tracking. Camera was stopped after testing. All 48 frontend tests and the production build pass. Measurement conditions and remaining gaps are recorded in [performance notes](performance.md).
+

@@ -16,3 +16,13 @@ export class VisionPacer {
   }
   reset() { this.interval = 50; this.average = 0 }
 }
+
+// Request-render mode skips drawing, but Cesium still performs scene updates.
+// Keep those inexpensive at rest and restore the interactive rate immediately.
+export class SceneCadence {
+  private activeUntil = 0
+  wake(now: number) { this.activeUntil = now + 1500 }
+  rate(now: number, busy: boolean) {
+    return busy || now < this.activeUntil ? 60 : 10
+  }
+}

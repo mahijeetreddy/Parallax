@@ -8,7 +8,7 @@ import { Walker } from './movement/walker'
 import { SessionHub } from './session'
 import { explorerShell } from './ui/shell'
 import { ExplorerPanels } from './ui/panels'
-import { renderScale } from './performance'
+import { renderScale, SceneCadence } from './performance'
 import { createIcons, Compass, MapPin, SlidersHorizontal, CircleHelp, BookOpen, X, Camera, Globe, Square } from 'lucide'
 
 let places = [
@@ -43,6 +43,24 @@ let flightTimer: ReturnType<typeof setTimeout> | undefined
 let streamingTimer: ReturnType<typeof setTimeout> | undefined
 let aerialLayer: ImageryLayer | undefined
 let imageryLoading = false
+const sceneCadence = new SceneCadence()
+let cadenceTimer: ReturnType<typeof setInterval> | undefined
+let removeCameraActivity: (() => void) | undefined
+function updateCadence() {
+  if (!viewer || disposed) return
+  const busy = mode === 'landing' || tracker.active || terrainPending + buildingsPending > 0
+  const rate = sceneCadence.rate(performance.now(), busy)
+  if (viewer.targetFrameRate !== rate) viewer.targetFrameRate = rate
+}
+function wakeScene() {
+  sceneCadence.wake(performance.now())
+  updateCadence()
+}
+const wakeOnDrag = (event: PointerEvent) => { if (event.buttons) wakeScene() }
+window.addEventListener('pointerdown', wakeScene, { passive: true })
+window.addEventListener('pointermove', wakeOnDrag, { passive: true })
+window.addEventListener('wheel', wakeScene, { passive: true })
+window.addEventListener('keydown', wakeScene)
 const renderQuality = document.querySelector<HTMLSelectElement>('#render-quality')!
 try { if (localStorage.getItem('parallax-render-quality') === 'full') renderQuality.value = 'full' } catch { /* Use balanced mode. */ }
 function resizeRenderer() {
@@ -200,6 +218,7 @@ function controls(enabled: boolean) {
 function setMode(next: typeof mode) {
   if (mode === 'ground' && next !== 'ground') journal.endVisit()
   mode = next
+  wakeScene()
   walker?.setEnabled(next === 'ground')
   document.querySelector<HTMLButtonElement>('#stop-walking')!.disabled = next !== 'ground'
   if (next !== 'ground') document.querySelector('#walking-status')!.textContent = 'Land at a location to walk.'
@@ -220,6 +239,7 @@ function setMode(next: typeof mode) {
   if (viewer) viewer.scene.screenSpaceCameraController.enableInputs = next === 'globe'
 }
 function updateStreaming() {
+  updateCadence()
   const stream = document.querySelector<HTMLElement>('#stream')!
   const pending = terrainPending + buildingsPending
   stream.hidden = pending === 0
@@ -330,6 +350,8 @@ async function start() {
         showRenderLoopErrors: false,
       })
       resizeRenderer()
+      removeCameraActivity = viewer.camera.changed.addEventListener(wakeScene)
+      cadenceTimer = setInterval(updateCadence, 250)
       viewer.scene.globe.baseColor = Color.fromCssColorString('#345967')
       viewer.scene.globe.depthTestAgainstTerrain = true
       viewer.camera.setView({ destination: Cartesian3.fromDegrees(10, 25, 20_000_000) })
@@ -473,6 +495,12 @@ if (import.meta.hot) import.meta.hot.dispose(() => {
   document.removeEventListener('visibilitychange', stopWhenHidden)
   window.removeEventListener('pagehide', stopOnExit)
   window.removeEventListener('resize', resizeRenderer)
+  window.removeEventListener('pointerdown', wakeScene)
+  window.removeEventListener('pointermove', wakeOnDrag)
+  window.removeEventListener('wheel', wakeScene)
+  window.removeEventListener('keydown', wakeScene)
+  clearInterval(cadenceTimer)
+  removeCameraActivity?.()
   revision++
   clearFlightTimer()
   clearTimeout(streamingTimer)
