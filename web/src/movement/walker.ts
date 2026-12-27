@@ -1,9 +1,11 @@
-import { Cartesian3, Cartographic, sampleTerrainMostDetailed } from 'cesium'
+import { Cartesian3, Cartographic } from 'cesium'
 import type { Viewer } from 'cesium'
 import { walkingStep } from './motion.ts'
 import { GestureGate } from '../tracking/gestures.ts'
 import type { Gesture } from '../tracking/gestures.ts'
 import { withTimeout } from '../timeout.ts'
+import { terrainSurface } from './surface.ts'
+import type { GroundSurface } from './surface.ts'
 
 export class Walker {
   private world: Viewer
@@ -21,11 +23,13 @@ export class Walker {
   private sample?: Cartographic
   private total = 0
   private lastMessage = ''
+  private surface: GroundSurface
 
-  constructor(world: Viewer, onTurn: Walker['onTurn'], report: Walker['report']) {
+  constructor(world: Viewer, onTurn: Walker['onTurn'], report: Walker['report'], surface = terrainSurface(world)) {
     this.world = world
     this.onTurn = onTurn
     this.report = report
+    this.surface = surface
     window.addEventListener('keydown', this.keyDown)
     window.addEventListener('keyup', this.keyUp)
     window.addEventListener('blur', this.stop)
@@ -90,10 +94,10 @@ export class Walker {
     const current = camera.positionCartographic
     const next = walkingStep(current.longitude, current.latitude, camera.heading, forward, strafe, dt)
     const position = new Cartographic(next.longitude, next.latitude)
-    let ground = this.world.scene.globe.getHeight(position)
+    let ground = this.surface.height(position)
     const distanceFromSample = this.sample ? Cartesian3.distance(Cartesian3.fromRadians(position.longitude, position.latitude), Cartesian3.fromRadians(this.sample.longitude, this.sample.latitude)) : Infinity
-    if (this.sample && distanceFromSample < 2) {
-      const sampleGround = this.world.scene.globe.getHeight(this.sample)
+    if (this.surface.refineLoadedHeight && this.sample && distanceFromSample < 2) {
+      const sampleGround = this.surface.height(this.sample)
       if (Number.isFinite(ground) && Number.isFinite(sampleGround)) ground! += this.sample.height - sampleGround!
       else if (next.distance === 0) ground = this.sample.height
     }
@@ -113,12 +117,12 @@ export class Walker {
       this.sampling = true
       this.lastSampleTime = now
       const generation = this.generation
-      void withTimeout(sampleTerrainMostDetailed(this.world.terrainProvider, [Cartographic.clone(position)], true), 4000)
-        .then(([point]) => { if (generation === this.generation && Number.isFinite(point.height)) this.sample = point })
+      void withTimeout(this.surface.sample(position), 4000)
+        .then(point => { if (generation === this.generation && Number.isFinite(point.height)) this.sample = point })
         .catch(() => { /* Keep using cached terrain; never invent a height. */ })
         .finally(() => { if (generation === this.generation) this.sampling = false })
     }
-    this.publish(blocked ? 'Waiting for terrain' : forward || strafe ? 'Walking' : 'Turning', now)
+    this.publish(blocked ? 'Waiting for ground detail' : forward || strafe ? 'Walking' : 'Turning', now)
     if (turn) this.world.scene.requestRender()
     this.frame = requestAnimationFrame(this.tick)
   }

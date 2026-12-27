@@ -1,6 +1,9 @@
-import { Ion, createOsmBuildingsAsync, createWorldTerrainAsync, createWorldImageryAsync, IonWorldImageryStyle, TileMapServiceImageryProvider, buildModuleUrl } from 'cesium'
+import { Ion, createGooglePhotorealistic3DTileset, createOsmBuildingsAsync, createWorldTerrainAsync, createWorldImageryAsync, IonWorldImageryStyle, TileMapServiceImageryProvider, buildModuleUrl } from 'cesium'
+import { sceneryMode } from './scenery'
 
-// All provider-specific setup belongs here, including a future Google switch.
+export const scenery = sceneryMode(import.meta.env.VITE_SCENERY)
+
+// Keep provider setup independent of navigation and UI.
 // Bundled Natural Earth is only the overview/failure fallback, not street imagery.
 export function createOverviewImagery() {
   return TileMapServiceImageryProvider.fromUrl(buildModuleUrl('Assets/Textures/NaturalEarthII'))
@@ -19,6 +22,16 @@ export function createGroundImagery() {
 
 export async function createWorldSource() {
   configureIon()
+  if (scenery === 'photorealistic') {
+    // Uses Cesium ion entitlement, not a separate Google API key. The app has
+    // no geocoder; no third-party geocoding service is used with these tiles.
+    const tileset = await createGooglePhotorealistic3DTileset({ onlyUsingWithGoogleGeocoder: true }, {
+      cacheBytes: 384 * 1024 * 1024,
+      maximumCacheOverflowBytes: 128 * 1024 * 1024,
+      showCreditsOnScreen: true,
+    })
+    return { terrainProvider: undefined, tileset }
+  }
   const terrain = createWorldTerrainAsync()
   const buildings = createOsmBuildingsAsync()
   try {

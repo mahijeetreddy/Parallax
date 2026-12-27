@@ -15,7 +15,7 @@ export function explorerShell(places: ReadonlyArray<{ name: string; detail: stri
     <h2 id="guide-title">Your next perspective.</h2>
     <p>Explore real terrain and city buildings from two metres above the ground.</p>
     <ol class="guide-steps">
-      <li><strong>Choose a place</strong><p>Pick a featured destination or click the globe. Terrain loads first, then you fly down to eye level.</p></li>
+      <li><strong>Choose a place</strong><p>Pick a featured destination or click the globe. The ground surface loads first, then you fly down to eye level.</p></li>
       <li><strong>Look around</strong><p>Drag the scene to look. For head controls, enable your camera after landing. Face the camera and hold still for two seconds to set your centre.</p></li>
       <li><strong>Take a walk</strong><p>Use W/S to move forward or back, A/D to step sideways, and arrow keys to turn. With camera controls, hold an open palm to walk, a fist to stop, or point sideways to turn.</p></li>
     </ol>
@@ -26,21 +26,21 @@ export function explorerShell(places: ReadonlyArray<{ name: string; detail: stri
   <aside id="places-panel" class="drawer" aria-labelledby="explore-title">
     <div class="panel-heading"><div class="eyebrow">01 / CHOOSE YOUR PERSPECTIVE</div><button data-close-panel class="icon-button" aria-label="Close places"><i data-lucide="x"></i></button></div>
     <h1 id="explore-title">The world.<br><em>At eye level.</em></h1>
-    <p class="intro">Start with a favourite, or pick a point on the globe. We’ll take you down to the ground.</p>
+    <p class="intro">Choose a destination or click the globe to land.</p>
     <div class="section-label">SOMEWHERE WORTH EXPLORING</div>
     <div class="places">${places.map((p, i) => `<button class="place" data-place="${i}" disabled><span><strong>${p.name}</strong><small>${p.detail}</small></span><span aria-hidden="true">↗</span></button>`).join('')}</div>
     <details class="coordinate-details"><summary>Use coordinates instead</summary><form id="coordinates">
       <div class="fields"><label>Latitude<input id="latitude" type="number" step="any" min="-90" max="90" placeholder="48.8556" required></label><label>Longitude<input id="longitude" type="number" step="any" min="-180" max="180" placeholder="2.2985" required></label></div>
       <button id="land" class="primary" disabled>Explore this location <span aria-hidden="true">↗</span></button>
     </form></details>
-    <p class="note">Aerial imagery + terrain + simplified buildings.<br>Building facades are not photographic.</p>
+    <p id="scenery-note" class="note">Aerial imagery, terrain and simplified buildings. Building facades are not photographic.</p>
   </aside>
   <div class="reticle" aria-hidden="true" hidden>+</div>
   <section id="controls-panel" class="drawer tracking-panel" aria-labelledby="controls-title" hidden>
     <div class="panel-heading"><div><div class="eyebrow">YOUR WAY TO EXPLORE</div><h2 id="controls-title">Look. Move. Discover.</h2></div><button data-close-panel class="icon-button" aria-label="Close controls"><i data-lucide="x"></i></button></div>
     <p id="control-context" class="intro">Choose a place first. Camera controls are optional.</p>
     <div class="detection-indicators"><span id="face-indicator">Face · off</span><span id="hand-indicator">Hand · off</span></div>
-    <p id="tracking-status" role="status">Camera off · land at a location to use head tracking.</p>
+    <p id="tracking-status" role="status">Camera off. Mouse and keyboard controls are available.</p>
     <video id="camera-preview" muted playsinline aria-label="Mirrored webcam preview" hidden></video>
     <progress id="calibration" max="1" value="0" aria-label="Calibration progress" hidden></progress>
     <button id="tracking-toggle" class="primary" disabled>Enable camera controls</button>
@@ -65,7 +65,7 @@ export function explorerShell(places: ReadonlyArray<{ name: string; detail: stri
   </section>
   <div class="bottom-bar">
     <section class="status-card" aria-label="Explorer status"><span class="status-dot" aria-hidden="true"></span><div><p id="status" role="status">Connecting to the world…</p><p id="location">Drag to orbit · Scroll to zoom · Click to land</p><p id="walking-status" hidden>Land at a location to walk.</p><p id="stream" hidden>Loading scenery…</p></div></section>
-    <nav class="explorer-actions" aria-label="Movement controls"><span id="camera-state" class="camera-state" hidden>Camera off</span><button id="overview" disabled><i data-lucide="globe"></i><span>Back to globe</span></button><button id="stop-walking" disabled hidden><i data-lucide="square"></i><span>Stop walking</span><kbd>Space</kbd></button></nav>
+    <nav class="explorer-actions" aria-label="Movement controls"><span id="camera-state" class="camera-state" hidden>Camera off</span><button id="quick-stop-camera" hidden><i data-lucide="camera"></i><span>Stop camera</span></button><button id="overview" disabled><i data-lucide="globe"></i><span>Back to globe</span></button><button id="stop-walking" disabled hidden><i data-lucide="square"></i><span>Stop walking</span><kbd>Space</kbd></button></nav>
   </div>
   <div id="error" role="alert" hidden><strong>We couldn’t complete that request.</strong><p id="error-message"></p><button id="retry">Retry connection</button><button id="dismiss-error">Dismiss</button></div>
 `

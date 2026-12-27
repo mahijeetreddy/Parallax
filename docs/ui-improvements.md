@@ -26,3 +26,11 @@ All 42 frontend tests and the production build pass. This is a DOM-level check, 
 - Run axe against the rendered page and review screen-reader announcements and Cesium credits.
 
 No design-service accounts, analytics collection or paid services were introduced.
+
+## December 27 follow-up
+
+Places uses a smaller heading, shorter introduction and denser destination cards. Desktop drawers have more vertical room, keep their close controls visible while scrolling, and contain scroll gestures. A persistent Stop camera button appears beside movement controls while camera startup/tracking is active. Camera-off instructions no longer tell an already-landed user to land again.
+
+The HTML now shows a loading message and reload link before the JavaScript engine starts, instead of a blank white page. The world region exposes its busy state during startup and landing. Tile failures report once per tileset instead of repeatedly reopening a dismissed alert.
+
+The 52 frontend tests pass, including axe checks in jsdom and new provider/surface tests; the production build and static-asset integrity checks pass. Native Chrome inspection at 1536 × 816 confirmed the compact Places panel, San Francisco landing, completed terrain/imagery streaming, Controls and visible attribution. The new photographic provider remains disabled and has no live visual validation. Phone layouts, 200% zoom and full camera interaction still need device checks; these are not covered by the DOM tests.

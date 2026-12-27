@@ -5,9 +5,20 @@
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Parallax | World Explorer</title>
+    <style>
+      body{margin:0;background:#080f13;color:#f0f5ef;font-family:'Segoe UI',system-ui,sans-serif}
+      .boot{max-width:420px;margin:18vh auto;padding:28px;line-height:1.6}
+      .boot h1{font-size:28px;letter-spacing:.08em}.boot p{color:#b7c8cd}
+      .boot a{color:#d0efae}.boot a:focus-visible{outline:3px solid #d0efae;outline-offset:4px}
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"><main class="boot" aria-label="Starting explorer">
+      <h1>PARALLAX</h1><p role="status">Preparing your world…</p>
+      <p>The first visit may take longer while the 3D engine downloads.</p>
+      <p><a href="/">Reload if loading does not finish</a></p>
+      <noscript><p>Enable JavaScript to explore the 3D world.</p></noscript>
+    </main></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

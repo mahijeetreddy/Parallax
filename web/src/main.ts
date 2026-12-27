@@ -1,7 +1,9 @@
 ﻿import 'cesium/Build/Cesium/Widgets/widgets.css'
 import './style.css'
-import { Cartesian2, Cartesian3, Cartographic, Color, ImageryLayer, Math as CesiumMath, ScreenSpaceEventHandler, ScreenSpaceEventType, Viewer, sampleTerrainMostDetailed } from 'cesium'
-import { createOverviewImagery, createGroundImagery, createWorldSource } from './config/tiles'
+import { Cartesian2, Cartesian3, Cartographic, Color, ImageryLayer, Math as CesiumMath, ScreenSpaceEventHandler, ScreenSpaceEventType, Viewer } from 'cesium'
+import { createOverviewImagery, createGroundImagery, createWorldSource, scenery } from './config/tiles'
+import { meshSurface, terrainSurface } from './movement/surface'
+import type { GroundSurface } from './movement/surface'
 import { withTimeout } from './timeout'
 import { HeadTracker } from './tracking/head-tracker'
 import { Walker } from './movement/walker'
@@ -27,6 +29,11 @@ const latitude = document.querySelector<HTMLInputElement>('#latitude')!
 const longitude = document.querySelector<HTMLInputElement>('#longitude')!
 const retryButton = document.querySelector<HTMLButtonElement>('#retry')!
 let viewer: Viewer | undefined
+let surface: GroundSurface | undefined
+const photographic = scenery === 'photorealistic'
+document.querySelector('#scenery-note')!.textContent = photographic
+  ? 'Photographic 3D scenery. Coverage and detail vary; some landing points may be rooftops.'
+  : 'Aerial imagery, terrain and simplified buildings. Building facades are not photographic.'
 let walker: Walker | undefined
 let handler: ScreenSpaceEventHandler | undefined
 let ready = false
@@ -117,6 +124,7 @@ const tracker = new HeadTracker(preview, (message, detected, calibration) => {
   const cameraLabel = !tracker.active ? 'Camera off' : detected ? calibration === 1 ? 'Head tracking ready' : 'Calibrating…' : 'Camera · waiting for face'
   if (cameraState.textContent !== cameraLabel) cameraState.textContent = cameraLabel
   cameraState.classList.toggle('found', detected && calibration === 1)
+  document.querySelector<HTMLElement>('#quick-stop-camera')!.hidden = !tracker.active
   if (tracker.active) document.querySelector<HTMLElement>('#next-step')!.hidden = true
 }, (offset, calibratedNow) => {
   if (!viewer || mode !== 'ground' || renderingFailed) return
@@ -171,6 +179,11 @@ function openGuide() {
 document.querySelector('#open-guide')!.addEventListener('click', openGuide)
 document.querySelector('#dismiss-error')!.addEventListener('click', () => { errorPanel.hidden = true })
 document.querySelector('#stop-walking')!.addEventListener('click', () => walker?.stop())
+document.querySelector('#quick-stop-camera')!.addEventListener('click', () => {
+  tracker.stop()
+  walker?.stop()
+  viewer?.canvas.focus()
+})
 trackingToggle.addEventListener('click', () => {
   if (tracker.active) tracker.stop()
   else if (mode === 'ground') void tracker.start()
@@ -218,6 +231,7 @@ function controls(enabled: boolean) {
 function setMode(next: typeof mode) {
   if (mode === 'ground' && next !== 'ground') journal.endVisit()
   mode = next
+  document.querySelector('#world')!.setAttribute('aria-busy', String(next === 'landing' || starting))
   wakeScene()
   walker?.setEnabled(next === 'ground')
   document.querySelector<HTMLButtonElement>('#stop-walking')!.disabled = next !== 'ground'
@@ -255,7 +269,7 @@ function updateStreaming() {
   }
 }
 function overview() {
-  if (!viewer || !ready) return
+  if (!viewer || !ready || renderingFailed) return
   revision++
   clearFlightTimer()
   viewer.camera.cancelFlight()
@@ -267,7 +281,7 @@ function overview() {
   viewer.camera.flyTo({ destination: Cartesian3.fromDegrees(10, 25, 20_000_000), orientation: { heading: 0, pitch: -CesiumMath.PI_OVER_TWO, roll: 0 }, duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1.8 })
 }
 async function land(lon: number, lat: number, heading = 0, name = 'Selected location') {
-  if (!viewer || !ready) return
+  if (!viewer || !surface || !ready || renderingFailed) return
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
     showError('Enter a latitude from −90 to 90 and a longitude from −180 to 180.')
     return
@@ -284,7 +298,7 @@ async function land(lon: number, lat: number, heading = 0, name = 'Selected loca
   longitude.value = lon.toFixed(5)
   locationLabel.textContent = `${lat.toFixed(5)}°, ${lon.toFixed(5)}°`
   try {
-    const [point] = await withTimeout(sampleTerrainMostDetailed(world.terrainProvider, [Cartographic.fromDegrees(lon, lat)], true), 20_000)
+    const point = await withTimeout(surface.sample(Cartographic.fromDegrees(lon, lat)), 20_000)
     if (disposed || current !== revision) return
     if (!Number.isFinite(point.height)) throw new Error('No terrain height')
     status.textContent = `Arriving at ${name}…`
@@ -307,7 +321,7 @@ async function land(lon: number, lat: number, heading = 0, name = 'Selected loca
         setMode('ground')
         controls(true)
         void journal.beginVisit(name, lon, lat)
-        status.textContent = `${name} · 2 m above terrain`
+        status.textContent = `${name} · 2 m above ${photographic ? 'surface' : 'terrain'}`
         locationLabel.textContent = `${lat.toFixed(5)}°, ${lon.toFixed(5)}° · Drag to look around`
       },
       cancel: () => {
@@ -324,19 +338,20 @@ async function land(lon: number, lat: number, heading = 0, name = 'Selected loca
     setMode('globe')
     controls(true)
     status.textContent = 'Could not determine ground height'
-    showError('Terrain could not be loaded within 20 seconds or the request failed. Check your connection and try another point. No approximate landing was used.')
+    showError('The ground surface could not be loaded within 20 seconds or is unavailable here. Check your connection and try another point. No approximate landing was used.')
   }
 }
 
 async function start() {
   if (starting || disposed || renderingFailed) return
   starting = true
+  document.querySelector('#world')!.setAttribute('aria-busy', 'true')
   ready = false
   controls(false)
   overviewButton.disabled = true
   retryButton.disabled = true
   errorPanel.hidden = true
-  status.textContent = 'Connecting to terrain and buildings…'
+  status.textContent = photographic ? 'Connecting to photographic 3D scenery…' : 'Connecting to terrain and buildings…'
   try {
     if (!viewer) {
       viewer = new Viewer('world', {
@@ -354,9 +369,11 @@ async function start() {
       cadenceTimer = setInterval(updateCadence, 250)
       viewer.scene.globe.baseColor = Color.fromCssColorString('#345967')
       viewer.scene.globe.depthTestAgainstTerrain = true
+      viewer.scene.globe.show = !photographic
       viewer.camera.setView({ destination: Cartesian3.fromDegrees(10, 25, 20_000_000) })
       viewer.cesiumWidget.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK)
       const world = viewer
+      surface = photographic ? meshSurface(world) : terrainSurface(world)
       world.canvas.tabIndex = 0
       world.canvas.addEventListener('pointerdown', () => world.canvas.focus())
       walker = new Walker(world, (angle) => { baseHeading += angle }, (message) => {
@@ -364,7 +381,7 @@ async function start() {
         const point = world.camera.positionCartographic
         const location = journal.activeChallenge ? 'Mystery location · reopen the journal to guess' : `${CesiumMath.toDegrees(point.latitude).toFixed(5)}°, ${CesiumMath.toDegrees(point.longitude).toFixed(5)}° · WASD to walk`
         if (locationLabel.textContent !== location) locationLabel.textContent = location
-      })
+      }, surface)
       world.scene.renderError.addEventListener(() => {
         if (disposed || renderingFailed) return
         renderingFailed = true
@@ -382,14 +399,16 @@ async function start() {
         retryButton.disabled = false
         showError('The graphics engine stopped. Reload the explorer. If this repeats, try a browser with hardware acceleration enabled.', true)
       })
-      void createOverviewImagery().then((provider) => {
+      if (!photographic) void createOverviewImagery().then((provider) => {
         if (!disposed) world.imageryLayers.add(new ImageryLayer(provider), 0)
       }).catch(() => { /* A plain globe remains usable if bundled imagery fails. */ })
       handler = new ScreenSpaceEventHandler(viewer.canvas)
       handler.setInputAction((click: { position: Cartesian2 }) => {
         if (!ready || mode !== 'globe') return
-        const ray = world.camera.getPickRay(click.position)
-        const position = ray && world.scene.globe.pick(ray, world.scene)
+        const ray = photographic ? undefined : world.camera.getPickRay(click.position)
+        const position = photographic
+          ? world.scene.pickPositionSupported ? world.scene.pickPosition(click.position) : undefined
+          : ray && world.scene.globe.pick(ray, world.scene)
         if (!position) return
         const point = Cartographic.fromCartesian(position)
         if (journal.pickingGuess) { void journal.submitGuess(CesiumMath.toDegrees(point.longitude), CesiumMath.toDegrees(point.latitude)); return }
@@ -409,15 +428,20 @@ async function start() {
           pitch: CesiumMath.clamp(world.camera.pitch + dy * .003, -1.45, 1.45), roll: 0,
         } })
       }, ScreenSpaceEventType.MOUSE_MOVE)
-      removeProgress = viewer.scene.globe.tileLoadProgressEvent.addEventListener((pending: number) => { terrainPending = pending; updateStreaming() })
+      if (!photographic) removeProgress = viewer.scene.globe.tileLoadProgressEvent.addEventListener((pending: number) => { terrainPending = pending; updateStreaming() })
     }
     const source = await withTimeout(createWorldSource(), 30_000, (late) => late.tileset.destroy())
     if (disposed || renderingFailed) { source.tileset.destroy(); return }
-    viewer.terrainProvider = source.terrainProvider
+    if (source.terrainProvider) viewer.terrainProvider = source.terrainProvider
     viewer.scene.primitives.add(source.tileset)
-    void loadGroundImagery()
+    if (!photographic) void loadGroundImagery()
     removeTilesProgress = source.tileset.loadProgress.addEventListener((pending: number, processing: number) => { buildingsPending = pending + processing; updateStreaming() })
-    source.tileset.tileFailed.addEventListener(() => { showError('Some buildings could not load. You can keep exploring the terrain. Check your connection and try this location again later.') })
+    let tileFailureReported = false
+    source.tileset.tileFailed.addEventListener(() => {
+      if (tileFailureReported || disposed) return
+      tileFailureReported = true
+      showError('Some scenery could not load. Check your connection and try this location again later.')
+    })
     ready = true
     controls(true)
     overviewButton.disabled = false
@@ -426,9 +450,12 @@ async function start() {
   } catch {
     if (disposed || renderingFailed) return
     status.textContent = 'World connection unavailable'
-    showError('The world could not connect within 30 seconds, or a map request failed. Check your connection and retry. If this repeats, check the Cesium token and asset permissions in the project setup.', true)
+    showError(photographic
+      ? 'Photographic scenery could not connect. Check your connection and Cesium ion access to Google Photorealistic 3D Tiles (asset 2275207), then retry.'
+      : 'The world could not connect within 30 seconds, or a map request failed. Check your connection and retry. If this repeats, check the Cesium token and asset permissions in the project setup.', true)
   } finally {
     starting = false
+    document.querySelector('#world')!.setAttribute('aria-busy', String(mode === 'landing'))
     retryButton.disabled = false
   }
 }

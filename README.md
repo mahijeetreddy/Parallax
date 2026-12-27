@@ -41,7 +41,7 @@ flowchart LR
 
 Webcam frames stay in the browser. Go manages featured places, anonymous sessions, visits, challenges and scores, using SQLite and authenticated WebSockets.
 
-All imagery, terrain and tileset setup lives in `web/src/config/tiles.ts`. Its `createWorldSource()` returns terrain and buildings; `createOverviewImagery()` supplies bundled Natural Earth imagery without a separate service. A future Google Photorealistic 3D Tiles switch belongs there and requires approval before enabling billing. Cesium's attribution remains visible.
+All imagery, terrain and tileset setup lives in `web/src/config/tiles.ts`. Standard mode uses terrain, aerial imagery and OSM buildings; optional photographic mode uses a single Google 3D mesh through Cesium ion. Landing and walking use the matching adapter in `movement/surface.ts`. Cesium's attribution remains visible. See [scenery setup and limits](docs/scenery.md).
 
 ## Explore
 
@@ -85,7 +85,7 @@ For performance, the scene renders on demand and camera inference slows its capt
 
 The toolbar groups **Places**, **Controls**, **Journal** and **Help**. Only one drawer opens at a time; Escape closes it and restores keyboard focus. After the first landing, a contextual tip offers optional camera setup or keyboard exploration. Open **Controls → Enable camera controls** to start permission setup and two-second calibration. Face and hand indicators show detection state; scenery-loading feedback remains visible while tiles arrive. **Stop walking** stays outside the drawers. Reduced-motion preferences disable globe flights. See the [UI improvement notes](docs/ui-improvements.md) and [Phase 5 checklist](docs/phase-5-checklist.md) for remaining manual checks.
 
-Ground imagery uses Cesium ion's aerial layer (asset 2), consuming the account's imagery allowance. The bundled Natural Earth image is a low-resolution startup/failure fallback. The token must allow asset 2 as well as terrain and buildings. OSM buildings have simplified geometry and colours, not photographic facades; aerial imagery does not change that. Google Photorealistic 3D Tiles has not been enabled.
+Ground imagery uses Cesium ion's aerial layer (asset 2), consuming the account's imagery allowance. The bundled Natural Earth image is a low-resolution startup/failure fallback. The token must allow asset 2 as well as terrain and buildings. OSM buildings have simplified geometry and colours, not photographic facades; aerial imagery does not change that. Optional Google Photorealistic 3D Tiles integration is implemented but remains disabled pending account access and usage confirmation.
 
 
 ## Walking and gestures

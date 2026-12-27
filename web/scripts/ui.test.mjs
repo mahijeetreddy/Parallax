@@ -56,6 +56,9 @@ test('camera setup is optional and Stop walking lives outside collapsible panels
   stop.disabled = false
   assert.equal(stop.closest('.drawer'), null)
   assert.ok(stop.closest('nav[aria-label="Movement controls"]'))
+  const cameraStop = d.querySelector('#quick-stop-camera')
+  assert.equal(cameraStop.closest('.drawer'), null)
+  assert.ok(cameraStop.closest('nav[aria-label="Movement controls"]'))
   assert.ok(d.querySelector('#use-keyboard'))
   assert.ok(d.querySelector('#setup-camera'))
   for (const svg of d.querySelectorAll('svg')) assert.equal(svg.getAttribute('aria-hidden'), 'true')

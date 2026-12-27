@@ -160,6 +160,6 @@ export class HeadTracker {
     this.vision?.close()
     this.vision = undefined
     this.filter.calibrate()
-    this.report('Camera off · land at a location to use head tracking.', false, 0)
+    this.report('Camera off. Mouse and keyboard controls are available.', false, 0)
   }
 }
