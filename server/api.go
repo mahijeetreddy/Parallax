@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -57,6 +58,7 @@ type API struct {
 	mu          sync.Mutex
 	rates       map[string]bucket
 	connections map[string]*websocket.Conn
+	openSockets int
 	ctx         context.Context
 	cancel      context.CancelFunc
 }
@@ -199,6 +201,14 @@ func (a *API) routes() http.Handler {
 	mux.HandleFunc("GET /api/leaderboard", a.leaderboard)
 	mux.HandleFunc("GET /ws", a.socket)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		// CORS alone does not prevent cross-site writes. Reject browser-origin
+		// mutations before allocating sessions or touching stored data.
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+			problem(w, http.StatusForbidden, "Cross-origin writes are not allowed")
+			return
+		}
 		if r.URL.Path != "/health" {
 			host, _, _ := net.SplitHostPort(r.RemoteAddr)
 			if !a.allow("http:"+host, 180, time.Minute) {
@@ -207,9 +217,22 @@ func (a *API) routes() http.Handler {
 				return
 			}
 		}
-		w.Header().Set("X-Content-Type-Options", "nosniff")
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func sameOrigin(r *http.Request) bool {
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true // Non-browser clients still require session authentication.
+	}
+	u, err := url.Parse(origin)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") &&
+		u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == "" &&
+		strings.EqualFold(u.Host, r.Host)
 }
 func (a *API) createVisit(w http.ResponseWriter, r *http.Request) {
 	t := a.session(w, r)
@@ -423,6 +446,16 @@ func (a *API) position(ctx context.Context, t, id string, lon, lat float64) (flo
 	return total, tx.Commit()
 }
 func (a *API) socket(w http.ResponseWriter, r *http.Request) {
+	// Reserve capacity before upgrading, including clients that never authenticate.
+	a.mu.Lock()
+	if a.openSockets >= 64 {
+		a.mu.Unlock()
+		problem(w, http.StatusServiceUnavailable, "Connection limit reached")
+		return
+	}
+	a.openSockets++
+	a.mu.Unlock()
+	defer func() { a.mu.Lock(); a.openSockets--; a.mu.Unlock() }()
 	// Same-origin only. Vite preserves the browser Host when proxying /ws.
 	c, err := websocket.Accept(w, r, nil)
 	if err != nil {

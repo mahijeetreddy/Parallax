@@ -26,3 +26,13 @@ func TestHealthRejectsWrite(t *testing.T) {
 		t.Fatalf("status = %d", response.Code)
 	}
 }
+
+func TestListenAddress(t *testing.T) {
+	for _, tc := range []struct{ host, want string }{
+		{"", "127.0.0.1:8080"}, {"0.0.0.0", "0.0.0.0:8080"}, {"::1", "[::1]:8080"},
+	} {
+		if got := listenAddress(tc.host, "8080"); got != tc.want {
+			t.Fatalf("listenAddress(%q) = %q, want %q", tc.host, got, tc.want)
+		}
+	}
+}

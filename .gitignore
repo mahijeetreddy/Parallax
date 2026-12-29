@@ -9,3 +9,9 @@ dist/
 server/parallax.exe
 .cache/
 *.log
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.sqlite3

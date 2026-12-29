@@ -1,6 +1,6 @@
 # Phase 4 backend
 
-Run `go run .` from `server` (Go 1.26+). The server opens `parallax.db`, enables WAL, creates its tables and listens on port 8080. `PORT` and `DB_PATH` are process environment variables. Environment files are not auto-loaded. Back up the SQLite database together with its WAL using SQLite's backup facilities before deployment.
+Run `go run .` from `server` (Go 1.27.5+). The server opens `parallax.db`, enables WAL, creates its tables and listens on 127.0.0.1:8080 by default. Set `HOST` explicitly for a container or reverse-proxy deployment. `HOST`, `PORT` and `DB_PATH` are process environment variables. Environment files are not auto-loaded. Back up the SQLite database together with its WAL using SQLite's backup facilities before deployment.
 
 The Vite app proxies `/api`, `/health` and `/ws`. Production hosting should route those paths to Go under the same origin; arbitrary cross-origin access is not enabled.
 
