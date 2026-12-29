@@ -32,8 +32,8 @@ CesiumJS renders the world; MediaPipe interprets face and hand landmarks; TypeSc
 
 **Current scenery:** real terrain and aerial imagery with simplified OSM buildings. These screenshots show the standard mode, not street-level photography. Optional photographic 3D scenery is integrated but not enabled or live-validated. Walking follows the ground; building collision and street navigation are not implemented.
 
-## Project notes
+## Documentation
 
-[Development and setup](docs/development.md) | [Scenery options](docs/scenery.md) | [Performance](docs/performance.md) | [Security review](docs/security-review.md) | [Backend](docs/backend.md)
+[Development and setup](docs/development.md) | [Scenery options](docs/scenery.md) | [Backend API](docs/backend.md) | [Security](SECURITY.md)
 
 Parallax is an experimental explorer. Tracking quality and scene detail depend on the device, connection and location coverage. Geography challenges are casual games, not an anti-cheat platform.

@@ -4,7 +4,7 @@ Standard mode remains the default. Its aerial images cover the ground; OSM build
 
 ## Optional photographic mode
 
-The implementation uses Cesium's `createGooglePhotorealistic3DTileset` through ion asset 2275207. It does not require a separate Google API key. Before enabling, confirm the ion account's Google asset entitlement, token access, permitted use and quota. No account permissions, billing or local environment settings were changed by this implementation.
+The implementation uses Cesium's `createGooglePhotorealistic3DTileset` through ion asset 2275207. It does not require a separate Google API key. Before enabling, confirm the ion account's Google asset entitlement, token access, permitted use and quota.
 
 After access and usage are confirmed, set `VITE_SCENERY=photorealistic` in `web/.env.local` and restart Vite (or rebuild for deployment). Set it back to `standard` to restore terrain/imagery/OSM. The app has no geocoder. Retain the on-screen Cesium and Google attribution.
 

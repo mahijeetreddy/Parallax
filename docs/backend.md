@@ -1,4 +1,4 @@
-# Phase 4 backend
+# Backend API
 
 Run `go run .` from `server` (Go 1.27.5+). The server opens `parallax.db`, enables WAL, creates its tables and listens on 127.0.0.1:8080 by default. Set `HOST` explicitly for a container or reverse-proxy deployment. `HOST`, `PORT` and `DB_PATH` are process environment variables. Environment files are not auto-loaded. Back up the SQLite database together with its WAL using SQLite's backup facilities before deployment.
 

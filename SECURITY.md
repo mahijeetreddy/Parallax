@@ -17,4 +17,4 @@ Use the repository's private security reporting option if available. Otherwise c
 
 Use Go 1.27.5 or a newer patched release. The API binds to localhost by default; exposing it requires an explicit `HOST` setting. Serve the app and API under one HTTPS origin, preserve the browser Host through the reverse proxy, and keep `/ws` origin checks enabled. Set edge request/connection limits, storage monitoring, a data retention policy and a restrictive deployment-specific Content Security Policy before public hosting.
 
-Read [the dated security review](docs/security-review.md) for scan scope, findings and remaining limits. GitHub Actions runs secret scanning, dependency audits and tests on pushes and pull requests. No production credentials are required for those checks.
+GitHub Actions runs secret scanning, dependency audits and tests on pushes and pull requests. No production credentials are required for those checks.
