@@ -1,3 +1,7 @@
+function escapeText(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+}
+
 export function explorerShell(places: ReadonlyArray<{ name: string; detail: string }>) {
   return `
   <main id="world" aria-label="Interactive 3D world"></main>
@@ -28,7 +32,7 @@ export function explorerShell(places: ReadonlyArray<{ name: string; detail: stri
     <h1 id="explore-title">The world.<br><em>At eye level.</em></h1>
     <p class="intro">Choose a destination or click the globe to land.</p>
     <div class="section-label">SOMEWHERE WORTH EXPLORING</div>
-    <div class="places">${places.map((p, i) => `<button class="place" data-place="${i}" disabled><span><strong>${p.name}</strong><small>${p.detail}</small></span><span aria-hidden="true">↗</span></button>`).join('')}</div>
+    <div class="places">${places.map((p, i) => `<button class="place" data-place="${i}" disabled><span><strong>${escapeText(p.name)}</strong><small>${escapeText(p.detail)}</small></span><span aria-hidden="true">↗</span></button>`).join('')}</div>
     <details class="coordinate-details"><summary>Use coordinates instead</summary><form id="coordinates">
       <div class="fields"><label>Latitude<input id="latitude" type="number" step="any" min="-90" max="90" placeholder="48.8556" required></label><label>Longitude<input id="longitude" type="number" step="any" min="-180" max="180" placeholder="2.2985" required></label></div>
       <button id="land" class="primary" disabled>Explore this location <span aria-hidden="true">↗</span></button>

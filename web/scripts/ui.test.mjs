@@ -95,3 +95,14 @@ test('primary theme text pairs exceed 4.5:1 contrast', async () => {
     assert.ok((values[0] + .05) / (values[1] + .05) >= 4.5, `${fg} on ${bg}`)
   }
 })
+
+test('place labels render markup as text', () => {
+  const name = '<img src=x onerror=alert(1)>'
+  const detail = '</small><script>alert(1)</script>&'
+  const dom = new JSDOM(explorerShell([{ name, detail }]))
+  const place = dom.window.document.querySelector('.place')
+  assert.equal(place.querySelector('strong').textContent, name)
+  assert.equal(place.querySelector('small').textContent, detail)
+  assert.equal(place.querySelector('img, script'), null)
+  dom.window.close()
+})

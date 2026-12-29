@@ -412,9 +412,23 @@ func (a *API) leaderboard(w http.ResponseWriter, r *http.Request) {
 	}
 	send(w, 200, out)
 }
+
+// Only these validation messages are safe to return to WebSocket clients.
+type positionError string
+
+func (e positionError) Error() string { return string(e) }
+
+func positionMessage(err error) string {
+	var validation positionError
+	if errors.As(err, &validation) {
+		return validation.Error()
+	}
+	return "Could not save position"
+}
+
 func (a *API) position(ctx context.Context, t, id string, lon, lat float64) (float64, error) {
 	if !coords(lon, lat) {
-		return 0, errors.New("Invalid position")
+		return 0, positionError("Invalid position")
 	}
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -426,16 +440,16 @@ func (a *API) position(ctx context.Context, t, id string, lon, lat float64) (flo
 	var finished bool
 	err = tx.QueryRowContext(ctx, "SELECT lon,lat,updated,distance,finished FROM visits WHERE id=? AND session=?", id, t).Scan(&oldLon, &oldLat, &updated, &total, &finished)
 	if err != nil || finished {
-		return 0, errors.New("Visit is not active")
+		return 0, positionError("Visit is not active")
 	}
 	now := time.Now().UnixMilli()
 	elapsed := float64(now-updated) / 1000
 	if elapsed < .75 {
-		return total, errors.New("Position updates are too frequent")
+		return total, positionError("Position updates are too frequent")
 	}
 	step := distance(oldLon, oldLat, lon, lat)
 	if step > math.Min(elapsed, 5)*10+5 {
-		return total, errors.New("Position jump rejected; start a new visit after teleporting")
+		return total, positionError("Position jump rejected; start a new visit after teleporting")
 	}
 	// Only connected, observed time is credited, never an entire offline gap.
 	total += step
@@ -526,7 +540,7 @@ func (a *API) socket(w http.ResponseWriter, r *http.Request) {
 		}
 		total, err := a.position(a.ctx, auth.Token, message.VisitID, *message.Lon, *message.Lat)
 		if err != nil {
-			if write(map[string]string{"type": "error", "error": err.Error()}) != nil {
+			if write(map[string]string{"type": "error", "error": positionMessage(err)}) != nil {
 				return
 			}
 			continue
